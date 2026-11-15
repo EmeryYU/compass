@@ -1,0 +1,16 @@
+# One dev question with ADAPT (and ADAPT + anytime): checks that `ours` starts the corpus MCP server
+# and that its answer reaches the scorer, before officeqa_test includes ADAPT. See OFFICEQA_SETUP.md.
+name = "officeqa_adaptcheck"
+benchmark = "officeqa"
+methods = ["adapt", "adapt+anytime"]
+seeds = [1]
+concurrency = 2
+max_attempts = 2
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "dev"
+n = 1
+wall_clock_s = 3600

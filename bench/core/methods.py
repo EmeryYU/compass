@@ -1,0 +1,135 @@
+"""Method registry: how each method is launched for one prepared task.
+
+Every method gets the same shared settings (model, effort, context window, lane, wall clock),
+the same prompt, seed and MCP servers. Only the runner differs:
+
+  codex   production Codex: bench/codexrun on the official, unpatched Codex 0.159.0
+  adapt   ADAPT: stock `ours run` (no --model-info-dir; see PHASE0_REPORT.md F3)
+  codex+multiagent   fairness control (codexrun --enable-multi-agent)
+
+  codex+anytime / adapt+anytime   Control 1 ("anytime shell"): the same never-withhold suffix on the
+                   prompt for both, plus a finalization grace window at timeout (codexrun: one resumed
+                   turn; ADAPT cannot be resumed, so its answer is rendered from data_structures/)
+  compass          COMPASS on the same official Codex binary (python3 -m compass run --mode full):
+                   the base + C1 epistemic cells + C4 budget-aware finalization (P3)
+  compass-base     the ADAPT-equivalent base only (P2; = full with epistemic and budget ablated)
+  compass-passthrough   COMPASS with only the model proxy (seam check; C7 passthrough)
+  compass-no<x>[-no<y>]  full with components ablated, e.g. compass-noepistemic (E3 Control 2),
+                   compass-nobudget, compass-nostopgate, compass-noanytime, compass-noautodesign (= the
+                   version frozen for E2: no structure design at run start)
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+PROJECT = Path(__file__).resolve().parents[2]
+OURS = Path.home() / ".ours" / "bin" / "ours"
+OURS_VERSION = "2026.11.09-166c433f"
+GRACE_S = 300
+ABLATIONS = {"epistemic", "budget", "stopgate", "anytime", "autodesign"}
+ANYTIME_SUFFIX = ("\n\nAlways give a best-effort final answer. If some part cannot be completed, answer "
+                  "everything else and state plainly what is missing and why; never withhold the answer.")
+
+
+@dataclass
+class Shared:
+    model: str = "gpt-6-luna"
+    reasoning_effort: str = "medium"
+    context_window: int = 48000
+    lane: str = "subscription"
+
+
+def _common(sh: Shared) -> list[str]:
+    return ["--model", sh.model, "--reasoning-effort", sh.reasoning_effort,
+            "--context-window", str(sh.context_window), "--lane", sh.lane]
+
+
+def build_command(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None, mcp_json: Path,
+                  wall_clock_s: float, task_id: str, runs_root: Path,
+                  follow_ups: list[str]) -> tuple[list[str], dict]:
+    if method.endswith("+anytime"):
+        prompt = prompt + ANYTIME_SUFFIX
+    tail = ["--prompt", prompt, "--mcp-servers", str(mcp_json), "--wall-clock-s", str(wall_clock_s),
+            "--task", task_id, "--runs-root", str(runs_root)]
+    if seed_dir:
+        tail += ["--seed", str(seed_dir)]
+    for f in follow_ups:
+        tail += ["--follow-up", f]
+    env = dict(os.environ)
+    if method in ("codex", "codex+multiagent", "codex+anytime"):
+        argv = [sys.executable, "-m", "bench.codexrun", "run", *_common(sh), *tail]
+        if method == "codex+multiagent":
+            argv.append("--enable-multi-agent")
+        if method == "codex+anytime":
+            argv += ["--timeout-grace-s", str(GRACE_S)]
+        env["PYTHONPATH"] = str(PROJECT)
+        return argv, env
+    if method == "compass" or method.startswith("compass-"):
+        rest = method.removeprefix("compass").removeprefix("-")
+        mode, ablate = "full", []
+        if rest in ("passthrough", "base"):
+            mode = rest
+        elif rest:
+            parts = rest.split("-")
+            if not all(x.startswith("no") and x[2:] in ABLATIONS for x in parts):
+                raise KeyError(f"unknown method {method!r}")
+            ablate = [x[2:] for x in parts]
+        argv = [sys.executable, "-m", "compass", "run", "--mode", mode, *_common(sh), *tail]
+        if ablate:
+            argv[6:6] = ["--ablate", ",".join(ablate)]
+        env["PYTHONPATH"] = str(PROJECT)
+        return argv, env
+    if method in ("adapt", "adapt+anytime"):
+        env["OURS_VERSION"] = OURS_VERSION  # never let the daily auto-update change a batch
+        # As codexrun does: git commands in the run must not climb into a repository above the
+        # runs folder (this project sits inside an unrelated ~/Desktop repository). Added for E2c.
+        env["GIT_CEILING_DIRECTORIES"] = str(runs_root)
+        return [str(OURS), "run", *_common(sh), *tail], env
+    raise KeyError(f"unknown method {method!r}")
+
+
+RUN_LINE = re.compile(r"^(\S+)\s+(/.*run\.json)\s*$", re.M)
+
+
+def launch(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None, mcp_servers: dict,
+           wall_clock_s: float, task_id: str, job_dir: Path, follow_ups: list[str]) -> tuple[Path | None, str]:
+    """Runs one task synchronously. Returns (run_dir, runner_status_line)."""
+    job_dir.mkdir(parents=True, exist_ok=True)
+    mcp_json = job_dir / "mcp_servers.json"
+    mcp_json.write_text(json.dumps(mcp_servers, indent=1))
+    argv, env = build_command(method, sh, prompt=prompt, seed_dir=seed_dir, mcp_json=mcp_json,
+                              wall_clock_s=wall_clock_s, task_id=task_id, runs_root=job_dir / "runs",
+                              follow_ups=follow_ups)
+    (job_dir / "command.json").write_text(json.dumps({"argv": argv[:2] + ["…"] + argv[-12:]}, indent=1))
+    # Generous outer timeout: the runners enforce wall_clock_s themselves.
+    with open(job_dir / "runner.log", "w") as log:
+        proc = subprocess.run(argv, cwd=PROJECT, env=env, stdout=subprocess.PIPE, stderr=log, text=True,
+                              timeout=wall_clock_s + 900)
+    (job_dir / "runner.stdout").write_text(proc.stdout)
+    m = RUN_LINE.search(proc.stdout)
+    if not m:
+        return None, proc.stdout.strip()[-500:]
+    run_dir = Path(m.group(2)).parent
+    if method == "adapt+anytime":
+        _adapt_anytime_fallback(run_dir)
+    return run_dir, m.group(1)
+
+
+def _adapt_anytime_fallback(run_dir: Path) -> None:
+    """ADAPT's session cannot be resumed after a timeout; render its answer from its own
+    data_structures/ instead (the same answer view COMPASS uses), and record that we did."""
+    d = json.loads((run_dir / "run.json").read_text())
+    if d.get("exit_reason") != "timeout":
+        return
+    from compass.structures.answer_view import render
+    view = render(run_dir / "workspace")
+    if view:
+        (run_dir / "result").mkdir(exist_ok=True)
+        (run_dir / "result" / "answer.txt").write_text(view)
+        (run_dir / "anytime_fallback.json").write_text(json.dumps({"answer_source": "answer_view_from_data_structures"}))

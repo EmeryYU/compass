@@ -1,0 +1,16 @@
+# PROPOSED, NOT RUN: OfficeQA Pro main comparison (corpus-only) on the 110 test questions x 5 methods
+# = 550 runs. Run only after COMPASS is frozen on officeqa_dev. It shares the ChatGPT subscription
+# quota with every other experiment. See OFFICEQA_SETUP.md.
+name = "officeqa_test"
+benchmark = "officeqa"
+methods = ["codex", "codex+anytime", "adapt", "adapt+anytime", "compass"]
+seeds = [1]
+concurrency = 3
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "test"
+wall_clock_s = 3600

@@ -1,0 +1,19 @@
+# P3 dev check, round 5 (dev split only: LOCA 16K and 128K, state 0): C1 design v2. Round 4's
+# design (v1: requirements checklist only) settled every run, failing ones included; most
+# failures were partial passes. v2 adds coverage tables (one outcome cell per item of a set the
+# deliverable must cover; size recorded by the agent once it lists the set). Two repeats, compared
+# with round 4's `compass-noautodesign` (same environments, ~1 h earlier).
+name = "p3_loca_dev5"
+benchmark = "loca"
+methods = ["compass"]
+seeds = [1, 2]
+concurrency = 6
+max_attempts = 3
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [0]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

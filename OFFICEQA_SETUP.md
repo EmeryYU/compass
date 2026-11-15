@@ -1,0 +1,170 @@
+# OfficeQA Pro setup
+
+2026-11-15. OfficeQA Pro wired into the harness as COMPASS_PLAN.md §4.3 describes it: exact numbers
+from a large fixed corpus (C2 and C3), corpus-only, deterministic scoring. It needs no OpenAI key.
+
+## 1. Sources and versions
+
+| What | Where | Version | License |
+|---|---|---|---|
+| Questions (`officeqa_pro.csv` 133, `officeqa_full.csv` 246) | HF `databricks/officeqa`, gated "auto" (accept the terms, then `hf auth login`) | revision `763a8366` | CC BY-SA 4.0 |
+| Corpus: transformed text, 697 Treasury Bulletins (1939–2025), 367 MB | same repo, `treasury_bulletins_parsed/transformed/*.txt` | same | CC BY-SA 4.0 |
+| Scorer `reward.py` | github.com/databricks/officeqa | commit `7b9a3c15` | Apache 2.0 |
+
+- Local copies:
+  - `third_party/officeqa_data.nosync/`: questions and corpus. The `.nosync` suffix keeps iCloud
+    from evicting the files, which LOCA's data suffered from.
+  - `third_party/officeqa_repo/`: the official repository.
+- The adapter checks the SHA-256 of both CSVs and of `reward.py` before use.
+- Re-download:
+
+```bash
+hf download databricks/officeqa --type dataset --revision 763a8366abf2a3605c381d53586d844dc60fa756 --include "officeqa_pro.csv" --include "officeqa_full.csv" --include "treasury_bulletins_parsed/transformed/*.txt" --local-dir third_party/officeqa_data.nosync
+```
+
+## 2. How it is wired into the harness
+
+- **Adapter:** `bench/adapters/officeqa.py`.
+  - Each run gets an empty seed folder and one MCP server, `corpus`. The corpus is never copied
+    into the workspace: ADAPT versions its whole workspace in git, and 367 MB per run would not fit.
+  - The final agent message (`result/answer.txt`) is scored with `reward.score_answer`.
+- **Corpus server:** `bench/adapters/corpus_mcp.py`, standard library only, read-only. It is the
+  plan's shared `corpus_mcp`, so FQ or WikiCeleb could reuse it. Three tools:
+  - `list_files(pattern)`: file names with line and character counts;
+  - `search(query, file_pattern, regex, case_sensitive, max_results ≤ 200, context ≤ 5)`:
+    matching lines as `file:line: text`, cut at 400 characters, plus the total count;
+  - `read(file, start_line, num_lines ≤ 400)`: numbered lines, at most 30,000 characters per call.
+  - Speed: a search over one year's files takes about 0.04 s, a full-corpus search about 2 s
+    (well under Codex's 60 s tool timeout), and a read is instant.
+  - Every call is logged to `corpus_calls.jsonl` in the job folder; the agent never sees the log.
+- **Prompt:** the question; one paragraph describing the corpus (file naming, tables as
+  Markdown) and the three tools ("There is no web access"); and the answer contract: the final
+  answer alone inside `<FINAL_ANSWER></FINAL_ANSWER>`, on one line, in the form and units the
+  question asks for. The example value is generic (`1,234.5`) so it cannot leak an answer.
+- **Scoring:** `reward.py` unchanged.
+  - Headline: tolerance 0 (exact after its normalization). Also stored per run: 0.1%, 1% and 5%.
+  - The scorer's own rules apply: the last `<FINAL_ANSWER>` tag counts; one line; at most 250
+    characters; the same count of numbers as the gold answer (year-like numbers are ignored, so a
+    short phrase around the right number still passes).
+  - A run without a tag scores 0, and so does an abstention.
+  - Each score also records the extracted answer, whether it was tagged, the scorer's
+    direct-answer check, and tool statistics: calls per tool, files read, and whether every gold
+    source file was found in search results (`gold_found`) or read (`gold_read`).
+
+## 3. Sampling
+
+- **Split:** questions are assigned to dev or test by a salted hash of their uid (seed
+  20261115, dev share 0.2). For the Pro set that gives 23 dev and 110 test questions; the plan
+  had estimated 27/106.
+- **Order:** within a split, questions are ordered by a second salted hash, so a smaller sample
+  is a prefix of a larger one.
+- **All Pro questions are "hard".** 66 of the 133 need two or more source files; this is
+  recorded as stratum `n_sources`.
+
+## 4. Smoke run
+
+`configs/experiments/officeqa_smoke.toml`: the first 3 dev questions × `codex` and `compass`
+(2026-11-15). All 6 runs ended normally and were scored; there were no errors or retries.
+
+| Question (gold) | `codex` | `compass` |
+|---|---|---|
+| UID0196 (−156.11) | 1,346.94 ✗ | -156.11 ✓ |
+| UID0039 (180681) | 177,507 ✗ (✓ at 5%) | 180,222 ✗ (✓ at 1%) |
+| UID0204 (0.17) | 0.17 trillion dollars ✓ | 0.17 trillion dollars ✓ |
+
+- **Answers:** every run gave a tagged one-line answer. The scorer handled the Unicode minus in
+  the gold answer and the unit words.
+- **Cost:**
+  - `codex`: 17–28 s and 52K–163K input tokens per run;
+  - `compass`: 35–106 s and 134K–593K input tokens, with one compaction.
+- **`gold_found` is a weak signal:** `compass` answered UID0196 correctly without touching the
+  listed source file. The same figure is repeated in later bulletins.
+- **ADAPT check** (`officeqa_adaptcheck.toml`, UID0196): `ours` started the corpus server and
+  used it (8 and 12 calls).
+  - `adapt` answered "Cannot determine from the available corpus data." (scored 0);
+  - `adapt+anytime` answered 417.05 (wrong).
+
+## 4b. officeqa_dev (2026-11-15)
+
+`codex` and `compass` (v3) on the 23 dev questions. All 46 runs completed and were scored on the
+first attempt.
+
+| Method | exact | ≤0.1% | ≤1% | ≤5% | median input | median wall | median tool calls |
+|---|---|---|---|---|---|---|---|
+| `codex` | 3/23 | 4 | 6 | 9 | 151K | 25 s | 8 |
+| `compass` | 3/23 | 5 | 8 | 12 | 390K | 68 s | 14 |
+
+- **The two methods solve different questions** (3 each; McNemar p = 1.0). At this size, dev
+  cannot separate them.
+- **Run-to-run variance is large.** Three questions also ran in the smoke run, and outcomes
+  changed between the two runs for both methods (UID0196: `compass` right, then wrong; UID0204:
+  both right, then both 0.18 instead of 0.17).
+- **`compass` misses narrowly more often.** It is within 1% but not exact on 5 questions, e.g.
+  UID0039 (180,696 vs 180681) and UID0172 (372,535.02 vs 372,507.20). That pattern fits taking
+  the figure from a different bulletin issue (revised versus originally reported) or a
+  neighbouring column: the scoping and restatement problems that C2/C3 target.
+- **`compass` failure modes worth fixing before the test run:**
+  - *An intermediate result in the answer* (UID0009). The design call made "determine which
+    bureau …" a requirement, and the answer became "Financial Management Service; $32.546 per
+    bill". The scorer needs the number alone. The number was wrong as well.
+  - *"Unavailable" answers* (UID0110, UID0223). These questions need GDP data that is not in
+    the corpus. `compass` answered "unavailable" inside the tags; `codex` guessed (also wrong).
+    OfficeQA scores an abstention as 0, the same as a wrong guess, so the loss here is small.
+    But the withhold gate did not treat this as withholding.
+  - Both fixes change `compass/`, so they wait until E2c has finished.
+- **More dev data without touching test:** the 113 easy questions of `officeqa_full.csv` are
+  not in the Pro set, so they could serve as an extra tuning pool.
+
+## 4c. officeqa_dev2: COMPASS v4 (2026-11-15)
+
+COMPASS v4 (compass/ fingerprint `cd5068538ca3f532`) changes three things:
+- the design prompt: when a task asks for one final answer, that answer is one requirement, and
+  the facts needed to reach it are steps;
+- one instruction: follow the task's answer format exactly, and do not add other checklist
+  results to the answer;
+- the stop gate: "unavailable" and the like in the answer slot count as withheld when the task
+  does not allow abstaining.
+
+It ran on the same 23 dev questions. All runs completed on the first attempt. `codex` is
+officeqa_dev's.
+
+| Method | exact | ≤0.1% | ≤1% | ≤5% | "unavailable" answers | median input |
+|---|---|---|---|---|---|---|
+| `codex` | 3/23 | 4 | 6 | 9 | 1 | 151K |
+| `compass` v3 | 3/23 | 5 | 8 | 12 | 2 | 390K |
+| `compass` v4 | **8/23** | 10 | 10 | 14 | 0 | 311K |
+
+- **Paired comparisons:**
+  - v3 → v4: 5 questions gained, none lost (p = 0.062);
+  - `codex` vs v4: `codex` alone 1, v4 alone 6 (p = 0.125).
+- **The targeted failures are gone.** UID0009 now answers `$32.703` (correct) instead of
+  "Financial Management Service; $32.546". UID0110 and UID0223 give estimates instead of
+  "unavailable", though both are wrong.
+- **The median design now has 1 requirement instead of 2,** and input tokens fell by about 20%.
+- **Caveats:**
+  - Some questions flip between identical reruns (UID0204 did before), so part of the gain may
+    be noise.
+  - These 23 questions have now informed a design decision. The test split is the clean check.
+- **Gate:** the stop gate made 12 settle blocks and 1 withhold block. The abstention flag was
+  never set (correct: OfficeQA does not allow abstaining).
+
+## 5. Proposed experiments
+
+1. **`officeqa_dev.toml`:** `codex` and `compass` on the 23 dev questions, 46 runs. Anything
+   tuned for COMPASS on OfficeQA is tuned here and frozen before the test run. COMPASS code
+   changes wait until the E2c LOCA run has finished.
+2. **`officeqa_test.toml`** (proposed, not run): 110 test questions × `codex`, `codex+anytime`,
+   `adapt`, `adapt+anytime`, `compass` = 550 runs.
+   - At 110 questions, the standard error of one accuracy is about 4.7 points near 50%.
+
+## 6. Caveats
+
+- **Not comparable to Databricks' published agent numbers.** Their agents read the PDFs and had
+  web search and code execution. Here it is corpus text only, no web, the same 48K context and
+  60-minute budget as the other benchmarks.
+- **Corpus-only caps the score equally for every method.** A third-party source says about 22%
+  of the questions need data from outside the corpus (unverified).
+- **Parsing.** The transformed text comes from scanned PDFs, and some tables are garbled (cells
+  shifted, `nan` placeholders). Every method sees the same text.
+- **Scorer leniency.** Year-like numbers in the answer are ignored, and units are normalized.
+  These are upstream rules, kept so scores match the official scorer.

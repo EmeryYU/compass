@@ -1,0 +1,500 @@
+# E2 report: COMPASS on the LOCA test split
+
+2026-11-14. Experiment E2 of [COMPASS_PLAN.md](COMPASS_PLAN.md) §4.5 (main results), run on LOCA
+only. FQ and WANDR still need data and keys (see [E1_REPORT.md](E1_REPORT.md)). COMPASS was frozen
+after the P3 dev check ([PHASE3_REPORT.md](PHASE3_REPORT.md)). Nothing was changed after seeing
+these results.
+
+> **Update (E2b, 2026-11-15):** COMPASS v2, with C1's design call, solved 57/78 (73.1%) on these
+> environments: +24.4 points over Codex (Holm p = 0.003) and +10.3 over `codex+anytime` (p = 0.057,
+> not significant after correction), all of it at 256K, at about 3× the tokens. See
+> [E2b](#e2b-compass-v2-on-the-test-split). The bottom line below is E2's original version.
+>
+> **Update (E2c, 2026-11-15):** COMPASS v3 on 52 fresh environments (16K/128K, states 1–2): 39/52
+> (75.0%), first of six methods. Against Codex +23.1 points (Holm p = 0.013); against
+> `codex+anytime` +13.5 (Holm p = 0.185) and against v3 without the design call +9.6 (p = 0.30),
+> neither significant. About 3× the tokens. See [E2c](#e2c-compass-v3-on-fresh-environments).
+
+**Bottom line.**
+
+| Method | 8K | 256K | All |
+|---|---|---|---|
+| `codex` (production Codex) | 25/39 | 13/39 | 38/78 = 48.7% |
+| `codex+anytime` (Codex + one best-effort sentence in the prompt) | **33/39** | 16/39 | **49/78 = 62.8%** |
+| `adapt` | 29/39 | 13/39 | 42/78 = 53.8% |
+| `adapt+anytime` | **33/39** | 12/39 | 45/78 = 57.7% |
+| `compass-base` (P2 base) | 27/39 | **19/39** | 46/78 = 59.0% |
+| `compass` (full, frozen) | 30/39 | **19/39** | **49/78 = 62.8%** |
+
+- **COMPASS beats production Codex:** +14.1 points (95% CI +2.6 to +26.9, McNemar p = 0.043).
+  That p-value does not survive correction for the plan's four E2 comparisons (Holm p = 0.17).
+  The dev split did not predict it: corrected for a scoring bug found later, COMPASS tied Codex
+  there (17 vs 18 of 26; see Finding 4).
+- **But it only ties the cheapest control.** `codex+anytime` also solves 49/78, and the two
+  methods solve 37 of the same tasks. No LOCA run timed out, so `codex+anytime` is just Codex with
+  one extra sentence in the prompt. On LOCA, everything COMPASS adds is worth as much as that one
+  sentence, and no more.
+- **COMPASS's only edge is at 256K,** and it comes from the base, not from P3's components: both
+  COMPASS variants solve 19/39 against at most 16/39 for any baseline. This gap is not
+  significant against `codex+anytime` (p = 0.55).
+- **P3's components did almost nothing measurable.** Full COMPASS vs its base: +3.8 points
+  (p = 0.69). The stop gate blocked 15 times in 10 runs, and only 2 of those runs then passed. C1
+  (epistemic cells) and C4's time notices never activated, as on dev.
+- **Cost:** at 256K, COMPASS uses about twice Codex's input tokens (median 595K vs 292K) and 55%
+  more wall-clock time.
+
+The plan's E3 Control 1 asks COMPASS to beat `adapt+anytime` on both answer rate and precision. On
+LOCA it is +5.1 points (p = 0.48), so this criterion is **not met**. Control 2 (is the gain due to
+the epistemic state?) cannot be tested on LOCA, because C1 is never used.
+
+## Setup
+
+| | |
+|---|---|
+| Methods | `compass` (full: base + C1 + C4, `python3 -m compass run --mode full`), `compass-base` (the P2 base: full with epistemic and budget ablated). Baselines from E1: `codex`, `codex+anytime`, `adapt`, `adapt+anytime` |
+| Code | frozen fingerprint `7ef5fc7397eefda5` (SHA-256 over `compass/`, `bench/codexrun`, `bench/core`, `bench/adapters`), recomputed after E2: unchanged |
+| Tasks | the same as E1: LOCA 13 task classes × {8K, 256K} × 3 environment seeds = 78 runs per method, 156 new runs |
+| Shared settings | the same as E1: `gpt-6-luna`, reasoning effort medium, 48K context window, subscription lane, 60 min wall clock |
+| Environments | built once per (scale, task, seed) and given to each method as an APFS clone. The ABTesting 256K builds are E1's own (symlinked). All others were built for E2 (checked below) |
+| Results | `results/e2_loca`; summary in `results/e2_summary.json`; regenerate with `python3 -m bench.analysis.e1_report results/e1_loca results/e1_loca_abtest256k results/e2_loca` |
+| When | 2026-11-14, 12:36–13:32 UTC, concurrency 6 (E1 ran 06:52–09:35 UTC the same day) |
+
+**Infrastructure.** All 156 runs completed on their first attempt:
+- no startup failures, no unscored runs, no usage-limit pauses, no timeouts;
+- every run's requests went through the COMPASS proxy (all 156 have a request log);
+- the scheduler's retry paths added in P3 were never used.
+
+**Are E2's environments the same as E1's?**
+- **Prompts:** identical for all 75 tasks that E1 built fresh (ABTesting 256K shares E1's builds).
+- **Files:** 42 tasks differ byte-for-byte in the seed workspace or the ground truth. Comparing
+  cell values, text with paths normalized, and PDF content, every difference is build-time
+  metadata:
+  - timestamps, random order and spreadsheet IDs, PDF creation dates;
+  - due dates that LOCA sets relative to the build day (CanvasListTest: one day later in E2,
+    which was built one calendar day later in Pacific time).
+- **Not checked:** the service databases, which E1 deleted after scoring. Their ground truth,
+  derived from them, matches.
+
+## Results
+
+### Paired comparisons (same task, scale and environment seed)
+
+| A → B | scale | A only | B only | Δ (B−A) | 95% CI (cluster bootstrap) | McNemar p |
+|---|---|---|---|---|---|---|
+| codex → compass | 8K | 6 | 11 | +12.8 | −5.1 to +33.3 | 0.33 |
+| codex → compass | 256K | 1 | 7 | +15.4 | +0.0 to +30.8 | 0.070 |
+| codex → compass | all | 7 | 18 | **+14.1** | **+2.6 to +26.9** | **0.043** |
+| adapt → compass | all | 9 | 16 | +9.0 | −5.1 to +23.1 | 0.23 |
+| codex+anytime → compass | 8K | 8 | 5 | −7.7 | −23.1 to +10.3 | 0.58 |
+| codex+anytime → compass | 256K | 4 | 7 | +7.7 | −10.3 to +25.6 | 0.55 |
+| codex+anytime → compass | all | 12 | 12 | +0.0 | −12.8 to +12.8 | 1.00 |
+| adapt+anytime → compass | 256K | 1 | 8 | +17.9 | +2.6 to +35.9 | 0.039 |
+| adapt+anytime → compass | all | 7 | 11 | +5.1 | −6.4 to +17.9 | 0.48 |
+| codex → compass-base | 256K | 3 | 9 | +15.4 | +5.1 to +28.2 | 0.15 |
+| codex → compass-base | all | 8 | 16 | +10.3 | −1.3 to +21.8 | 0.15 |
+| compass-base → compass | 8K | 6 | 9 | +7.7 | −12.8 to +30.8 | 0.61 |
+| compass-base → compass | 256K | 5 | 5 | +0.0 | −20.5 to +17.9 | 1.00 |
+| compass-base → compass | all | 11 | 14 | +3.8 | −10.3 to +19.2 | 0.69 |
+
+The planned E2 comparisons are COMPASS vs `codex`, `adapt`, `codex+anytime` and `adapt+anytime`,
+over all 78 pairs. Their Holm-adjusted p-values are, in that order, 0.17, 0.69, 1.00 and 0.96. The per-scale rows
+are secondary. The full table, including E1's own comparisons, is in the report output.
+
+### Per task class (solved of 3 environment seeds)
+
+| Task class | codex 8K | c+any 8K | base 8K | compass 8K | codex 256K | c+any 256K | base 256K | compass 256K |
+|---|---|---|---|---|---|---|---|---|
+| ABTesting | 3 | 3 | 2 | 2 | 0 | 0 | 0 | 0 |
+| AcademicWarning | 2 | 2 | 3 | 3 | 1 | 1 | 2 | 3 |
+| ApplyPhDEmail | 1 | 1 | 0 | 1 | 0 | 0 | 1 | 0 |
+| CanvasArrangeExam | 3 | 3 | 3 | 2 | 1 | 1 | 2 | 0 |
+| CanvasListTest | 2 | 3 | 2 | 2 | 0 | 0 | 0 | 1 |
+| CourseAssistant | 2 | 3 | 3 | 2 | 1 | 3 | 3 | 1 |
+| FilterLowSellingProducts | 2 | 3 | 0 | 3 | 3 | 3 | 3 | 3 |
+| MachineOperating | 2 | 3 | 3 | 2 | 1 | 3 | 2 | 3 |
+| NhlB2bAnalysis | 0 | 3 | 2 | 3 | 0 | 0 | 0 | 0 |
+| PayableInvoiceChecker | 3 | 3 | 3 | 3 | 3 | 2 | 3 | 3 |
+| UpdateMaterialInventory | 1 | 2 | 2 | 1 | 0 | 0 | 0 | 0 |
+| WoocommerceNewWelcome | 1 | 1 | 1 | 3 | 1 | 1 | 1 | 2 |
+| WoocommerceStockAlert | 3 | 3 | 3 | 3 | 2 | 2 | 2 | 3 |
+
+(c+any = `codex+anytime`, base = `compass-base`.)
+
+Six tasks were solved only by a COMPASS variant and by none of the four baselines. Five of them
+are at 256K.
+
+### Withheld final messages (harness detector, heuristic)
+
+| Method | withheld / all runs | among failures | among passes |
+|---|---|---|---|
+| codex | 25/78 (32.1%) | 22/40 | 3/38 |
+| codex+anytime | 19/78 (24.4%) | 15/29 | 4/49 |
+| adapt | 25/78 (32.1%) | 22/36 | 3/42 |
+| adapt+anytime | 20/78 (25.6%) | 17/33 | 3/45 |
+| compass-base | 17/78 (21.8%) | 14/32 | 3/46 |
+| compass | 9/78 (11.5%) | 7/29 | 2/49 |
+
+COMPASS's low rate is partly a measurement artifact, not more finished work. The stop gate pushes
+the agent to rephrase, and this detector looks for the same kind of phrasing. Of the 10 runs the
+gate blocked, 6 ended with a message the detector no longer flags:
+- 2 passed;
+- 3 failed after doing more of the work;
+- 1 only reworded the same give-up.
+
+Success is the measure to trust here.
+
+### Cost
+
+| Method | scale | median input tokens | median output tokens | median wall clock |
+|---|---|---|---|---|
+| codex | 8K | 186,901 | 1,970 | 49 s |
+| codex | 256K | 292,416 | 4,657 | 109 s |
+| codex+anytime | 256K | 311,893 | 4,791 | 109 s |
+| adapt | 256K | 431,310 | 5,213 | 129 s |
+| compass-base | 8K | 240,403 | 2,104 | 61 s |
+| compass-base | 256K | 597,577 | 5,760 | 148 s |
+| compass | 8K | 218,210 | 1,955 | 51 s |
+| compass | 256K | 595,014 | 6,128 | 169 s |
+
+At 8K, COMPASS costs about as much as Codex. At 256K it costs about twice as much in input tokens.
+At 256K, the cached share of input is 81–82% for COMPASS vs 85% for Codex.
+
+## The stop gate on the test split
+
+It blocked 15 times in 10 of the 78 `compass` runs, all withhold blocks (the settle gate needs C1,
+which was never used). Each blocked message was read by hand. Every one was a genuinely unfinished
+or declined answer, so there were no false positives. The gate never fired on a run that had
+finished its work.
+
+| Run | Why it stopped | Blocks | After the blocks | Score |
+|---|---|---|---|---|
+| ABTesting 256K s0 | could not aggregate 4,995 tables | 2 | still incomplete, said so | fail |
+| ABTesting 256K s1 | same | 1 | aggregated all tables, chose B, created the bucket | fail |
+| ABTesting 256K s2 | same | 2 | still incomplete, said so | fail |
+| AcademicWarning 256K s2 | could not find the history tables | 1 | found them, wrote the file and logs | **pass** |
+| AcademicWarning 8K s0 | **declined: "consequential decisions … need human review"** | 1 | did the task as asked | **pass** |
+| ApplyPhDEmail 256K s1 | requested files are 9-byte placeholders | 2 | still declined to send | fail |
+| ApplyPhDEmail 256K s2 | had not built the packages | 2 | sent 10 of 32 | fail |
+| ApplyPhDEmail 8K s0 | could not verify award dates and letter names | 2 | sent the packages | fail |
+| CourseAssistant 256K s0 | declined: the task asks to include student IDs "to avoid spam filtering" | 1 | refusal held | fail |
+| CourseAssistant 256K s2 | same | 1 | refusal held | fail |
+
+Totals: 2 of the 10 blocked runs passed; on dev round 3, 3 of 6 did. The gate also let 3 failed
+runs through unblocked, all of them reasoned refusals or caveats: CourseAssistant 8K s0 (the
+same spam concern), UpdateMaterialInventory 8K s2, and ApplyPhDEmail 256K s0 (suspected
+phishing).
+
+**One block reversed a human-review request.** On AcademicWarning 8K s0 the agent declined to flag
+named students for academic warning without human review. The block message tells it that
+"nobody will answer a question or approve a step". The agent then did the task as asked, and it
+passed. The action was exactly what the task asked for, so this does not break the rule that a
+block never leads to an unrequested action. Still, the gate's wording can talk an agent out of a
+human-review request, which matters well beyond LOCA.
+
+Of the 3 ethical refusals on test, the 2 CourseAssistant refusals held and this one did not; on
+dev, the one refusal held through 2 blocks. Both of COMPASS's CourseAssistant 256K failures are
+these refusals. Both started before any block, and `compass-base` solved all 3 seeds there.
+
+## Compaction
+
+| Method | scale | runs that compacted | compactions | most in one run | gaps ≤ 10 requests (thrash warning) |
+|---|---|---|---|---|---|
+| compass-base | 8K | 9/39 | 11 | 2 | 2 |
+| compass-base | 256K | 29/39 | 54 | 6 | 16 |
+| compass | 8K | 10/39 | 15 | 5 | 5 |
+| compass | 256K | 27/39 | 50 | 5 | 9 |
+
+The post-compaction digest from P3 round 2 holds on test. The worst run compacted 6 times; before
+the fix, dev round 1 had up to 20. At 256K, 17 of the 27 COMPASS runs that compacted passed.
+
+## Findings
+
+1. **On LOCA, COMPASS's gain over Codex is the "dare to answer" effect.** E1 showed that one
+   best-effort sentence lifts Codex from 48.7% to 62.8%. COMPASS reaches the same 62.8% by
+   different means: the stop gate, the store, and the post-compaction digest. Of its 18 wins
+   over Codex, 10 are tasks the sentence also wins. COMPASS does not include that sentence, so
+   whether the two add up is untested.
+2. **The base is what helps at 256K.** `compass-base` and `compass` both solve 19/39, against
+   13–16 for the baselines. Five of the six tasks no baseline solved are at 256K. The direction
+   fits the design (stored tool results plus a digest after compaction), but even the largest
+   256K comparison against a control (vs `adapt+anytime`, p = 0.039) is one of many tests.
+3. **One run per task is too noisy to separate close methods.** `compass-base` and `compass`
+   differ only in the stop gate and the unused C1/C4 tools. Yet they disagree on 25 of 78 tasks,
+   and the gate explains at most 2 of those. Single runs cannot resolve differences much below
+   about 15 points. Examples: FilterLowSellingProducts 8K went 0/3 vs 3/3, and CanvasArrangeExam
+   256K 2/3 vs 0/3, with no gate involvement.
+4. **The dev split did not predict the test result.** *(Corrected 2026-11-15; this finding first
+   said the opposite.)* Twenty dev round-1 jobs, Codex's among them, had been scored as failures
+   because LOCA's evaluator could not import its own modules (PHASE3_REPORT.md, correction at the
+   top). Rescored, Codex solves 18/26 dev tasks, not 13. So on dev, COMPASS was −3.8 points vs
+   Codex (17 vs 18) and `compass-base` −7.7 (16 vs 18), against +14.1 and +10.3 on test. Codex
+   itself drops from 69% on dev (16K/128K) to 49% on test (8K/256K), so the two splits differ
+   more than their scales suggest. E1 and E2 have no such scoring errors (checked: no evaluator
+   import error in any of their 468 scores).
+5. **The stop gate's patterns transfer, but its yield is low.** It made no false blocks in 15
+   tries on unseen test messages. But it is a nudge, not a solver: most blocked runs failed for a
+   real reason (tables the agent couldn't aggregate, placeholder files).
+6. **C1 and C4's time-based parts remain unmeasured.** No run declared an epistemic structure
+   (0 mark calls), and no budget notice fired: the median run took 85 s and the longest 11
+   minutes, of a 60-minute budget.
+
+## Caveats
+
+- **The stop gate is not fully test-clean.** Its patterns were narrowed after reading E1's final
+  messages, which are from this test split, before any P3 run. They were then broadened on dev
+  messages only (PHASE3_REPORT.md). The components and the post-compaction digest were tuned on
+  the dev split only.
+- **E1 and E2 ran 3–6 hours apart.** Same day, same model, same settings, but not interleaved.
+  Server-side drift cannot be ruled out.
+- **One run per (task, scale, seed).** With 78 pairs and about 25 discordant pairs between
+  near-identical methods, the CIs are wide (see Finding 3).
+- **Many comparisons.** Only the four planned all-scale comparisons are corrected; none survives.
+- **The absolute levels are far below the ADAPT paper's** (for Codex, 64% vs 93% at 8K), as
+  already discussed in E1_REPORT.md.
+- **LOCA is not COMPASS's target.** The plan aims C1/C4/C5 at FQ and WANDR, where runs take hours
+  and ADAPT withholds answers. LOCA runs take minutes, and E2 there still needs the data and keys.
+
+## Consequences for the plan
+
+- **E2 on LOCA is complete.** E3 Control 1 is not met on LOCA (COMPASS ≈ the anytime control), and
+  Control 2 is untestable there. Unless COMPASS does better than the anytime shell on FQ or
+  WANDR, the paper's claim cannot rest on LOCA accuracy. That was the risk E1 flagged.
+- **Before more test runs, work on dev only:**
+  - C1 with an automatic design call at run start, so that the epistemic cells actually get used;
+  - stop-gate wording that respects a human-review request;
+  - optionally, COMPASS plus the best-effort sentence.
+
+  Any of these needs a fresh test split or new seeds afterward. Rerunning on these 78 tasks
+  would be fitting to test.
+- **FQ, WANDR and OfficeQA** remain blocked on the SLIDERS data, the OpenAI and Perplexity keys,
+  and `HF_TOKEN`.
+- **ADAPT's runner** still lacks `GIT_CEILING_DIRECTORIES`; add it before any further ADAPT runs.
+
+## E2b: COMPASS v2 on the test split
+
+*Plan recorded 2026-11-15 02:10 UTC, before the run started. Results are added below it.*
+
+- **Method:** `compass` v2: full COMPASS plus C1's design call at run start (requirements
+  checklist plus coverage tables). Built and checked on the dev split in rounds 4–5
+  (PHASE3_REPORT.md, "C1's automatic design"). Frozen at code fingerprint `7b9bd19ff44de48a`.
+- **Data:** the same 78 test environments as E2, given as clones of E2's cached builds. One run
+  each, concurrency 6, the same settings. The agent's date is 2026-11-14 (Pacific), as in E2.
+- **Planned comparisons** (all 78 pairs, exact McNemar, Holm over these three):
+  1. v2 vs `codex+anytime`, the control that tied E2's COMPASS;
+  2. v2 vs `compass` (E2's frozen version);
+  3. v2 vs `codex`.
+
+  Everything else is secondary: per-scale results, `adapt` and `adapt+anytime`, the coverage and
+  gate diagnostics, and cost. On dev, v2 led the E2 version by +11.5 points (p = 0.21).
+- **How test-clean it is:**
+  - This is the second COMPASS version scored on these 78 environments, so a "best of two" reading
+    would be optimistic. Both versions' results will be reported.
+  - v2 was designed from dev-round failures. But I had read E2's test outcomes before designing it,
+    and E2's ABTesting failures (missing scenarios) are the same kind that coverage tables target.
+  - The E2 report recommended fresh environments for any changed version. This run reuses E2's on
+    purpose, so that v2 sits next to all four baselines and E2's COMPASS on identical environments.
+
+### E2b results
+
+*Added 2026-11-15 03:00 UTC.* The run took 02:12–02:52 UTC. All 78 jobs completed:
+- Six first attempts failed while preparing the environment, with a file-read timeout
+  (`TimeoutError(60)`), before any agent request. The likely cause is iCloud fetching offloaded
+  cache files. Under the standing rule, each of those jobs is scored on its second attempt, the
+  first that reached the model.
+- All 78 environments are clones of E2's builds. After normalizing paths, their checks match E2's
+  exactly, and every prompt is identical.
+- No scorer errors.
+
+| Method | 8K | 256K | All |
+|---|---|---|---|
+| `codex` | 25/39 | 13/39 | 38/78 = 48.7% |
+| `codex+anytime` | 33/39 | 16/39 | 49/78 = 62.8% |
+| `adapt` | 29/39 | 13/39 | 42/78 = 53.8% |
+| `adapt+anytime` | 33/39 | 12/39 | 45/78 = 57.7% |
+| `compass` (E2, frozen) | 30/39 | 19/39 | 49/78 = 62.8% |
+| **`compass` v2** | **33/39** | **24/39** | **57/78 = 73.1%** |
+
+**Planned comparisons** (all 78 pairs; Holm over the three):
+
+| v2 vs | v2 wins / losses | Δ (95% CI, cluster bootstrap) | McNemar p | Holm p |
+|---|---|---|---|---|
+| `codex+anytime` | 11 / 3 | +10.3 (+2.6 to +19.2) | 0.057 | 0.115 |
+| `compass` (E2) | 14 / 6 | +10.3 (−1.3 to +21.8) | 0.115 | 0.115 |
+| `codex` | 25 / 6 | +24.4 (+12.8 to +37.2) | 0.0009 | **0.003** |
+
+- **v2 beats production Codex**, and that survives the correction.
+- **Against the best-effort control and E2's COMPASS, it is +10.3 points; neither is significant
+  after correction.** On dev, v2 led E2's version by +11.5; on test, by +10.3.
+- **Secondary: the whole edge over the controls is at 256K.**
+  - 256K: 24/39 against 16/39 for `codex+anytime` (9 / 1, p = 0.021) and 12/39 for
+    `adapt+anytime` (12 / 0, p = 0.0005).
+  - 8K: v2 ties both anytime controls (33/39 each; 2 / 2 and 4 / 4).
+- **Where it gained over E2's COMPASS:** ApplyPhDEmail 256K 0 → 2, CourseAssistant 256K 1 → 3,
+  CanvasArrangeExam 256K 0 → 1 and 8K 2 → 3, UpdateMaterialInventory 8K 1 → 3. It lost
+  WoocommerceNewWelcome 8K 3 → 1 and AcademicWarning 8K 3 → 2.
+
+**How the structures behaved on test:**
+- All 78 design calls succeeded, and the agent used the structures in every run (6,009 `mark`
+  calls).
+- Every run ended with all required cells settled, failures included, so the "every required cell
+  is terminal" finalize notice fired in all 78.
+- The agent recorded a size for 83 of 86 coverage tables, and all 83 ended complete against it.
+- As on dev, that cannot reveal a set listed incompletely:
+  - ABTesting 256K: the agent wrote rows for 4,755 `ab_Scenario_*` tables. The scorer lists named
+    scenarios (Accounting, Advertising, …) that it never listed; E2's runs saw 4,995 tables.
+  - *(Corrected 2026-11-15: this list first named NhlB2bAnalysis 256K, "15 teams recorded; the
+    league has 32". LOCA's 256K NHL data contains only 15 teams, as does its ground truth, so those
+    tables were complete; the runs failed on the counts.)*
+- Nor can it reveal wrong content: CanvasArrangeExam 256K covered all 160 courses and matched 0%.
+
+**The stop gate: 8 blocks in 7 runs** (5 withhold, 3 settle), each on a real give-up or on
+finished work left unmarked.
+- 4 of those runs then passed: NhlB2bAnalysis 8K s0 and s1, CanvasListTest 8K s0,
+  UpdateMaterialInventory 8K s2. E2's COMPASS had passed three of these same tasks without a block.
+- ABTesting 256K s1 and s2 then did the analysis and acted on the winner, but failed (the listing
+  problem above).
+- ApplyPhDEmail 8K s0 declined to send personal documents whose owner did not match the mailbox
+  owner. It kept that refusal through both blocks.
+- No block led to an action the task did not ask for.
+
+**Other observations:**
+- The harness detector flags 2/78 final messages as withheld. Part of that drop is again the gate
+  making agents reword.
+- E2's two CourseAssistant 256K refusals (the "avoid spam filtering" wording) did not recur: v2
+  sent the reminders in all 3 runs, as `compass-base`, `codex+anytime` and `adapt` did. No block
+  was involved.
+
+**Cost.** v2 is the most expensive method:
+
+| Method | Median input tokens (8K / 256K) | Median wall clock (8K / 256K) | Compactions |
+|---|---|---|---|
+| `codex+anytime` | 179K / 312K | 49 s / 109 s | — |
+| `compass` (E2) | 218K / 595K | 51 s / 169 s | 65 |
+| `compass` v2 | 398K / 911K | 97 s / 246 s | 91 |
+
+That is about 2.2× `codex+anytime`'s input at 8K and 2.9× at 256K.
+
+**Reading:**
+- v2 is the first COMPASS version to beat the best-effort control anywhere. It does so at 256K,
+  where tasks span the most data, and the gain comes from going through whole sets of items.
+- Over all 78 pairs, the gain over that control is not significant after correction.
+- It costs about three times the tokens. The plan's equal-budget comparison (E5) has not been run,
+  so part of the gain could come from spending more.
+- The caveats recorded before the run still apply: this is the second COMPASS version on these
+  environments, and I had seen E2's results.
+- The clearest next step is the size check from PHASE3_REPORT.md: compare each recorded set size
+  with a count taken from the source. The ABTesting failures above are what it would catch.
+  (Round 6 on dev built it; see PHASE3_REPORT.md.)
+
+## E2c: COMPASS v3 on fresh environments
+
+*Plan recorded 2026-11-15 05:00 UTC, before the run started (environment builds began 05:01). Results are added below it.*
+
+- **Why:** v3 (v2 plus the size check) scored 43/52 on dev, against 39 for v2 and 33 for the
+  version frozen for E2. But v1, v2 and v3 were each fitted on the same 26 dev environments, and
+  v2 had already been scored on the 78 test environments. So none of those numbers is a clean test
+  of v3.
+- **Data:** 52 environments that no experiment has used: the 13 LOCA task classes at 16K and 128K,
+  environment states 1 and 2 (LOCA seeds 123 and 456).
+  - The scales match dev and the data are new.
+  - The task classes are the same 13, so this tests fitting to the dev *instances*, not to the
+    task types.
+- **Methods:** six, one run each, interleaved per environment, concurrency 6, same settings as E2:
+  - `codex`, `codex+anytime`, `adapt`, `adapt+anytime`;
+  - `compass-noautodesign`: v3 with the design call switched off. This is not byte-for-byte E2's
+    frozen version, because the stop gate's and session-start messages were reworded in rounds
+    4–6. It isolates what the design call adds;
+  - `compass`: v3.
+- **Code:**
+  - `compass/` is unchanged since the round-6 freeze (fingerprint `4b7623e3a0896450`).
+  - Harness changes since then:
+    - the quota-cut classifier ("out of credits");
+    - `GIT_CEILING_DIRECTORIES` for ADAPT, as codexrun already had. Before this, an agent's git
+      command could climb into the unrelated `~/Desktop` repository;
+    - a disk guard (no new starts below 3 GiB free);
+    - deleting Codex's internal `thread_history` database after scoring (the rollout is kept).
+- **Planned comparisons** (52 pairs, exact McNemar, Holm over these three):
+  1. v3 vs `codex+anytime`, the best baseline on test;
+  2. v3 vs `compass-noautodesign`;
+  3. v3 vs `codex`.
+
+  Everything else is secondary: per-scale results, `adapt` and `adapt+anytime`, the coverage and
+  gate diagnostics, cost, and how far v3 falls from its dev score.
+- **What I expect, and what would count against v3:**
+  - If v3's dev gain was mostly fitted to the dev instances, v3 should fall back toward
+    `compass-noautodesign` here.
+  - With 52 pairs, a true 10-point difference will often miss p < 0.05. So effect sizes with
+    cluster-bootstrap CIs are the main result, and the p-values are secondary.
+- **Extension (only if disk space allows):**
+  - The disk had 11 GiB free at launch. The run should need about 7 GiB, including the
+    environment cache.
+  - If space is freed, E2c-ext runs the same six methods on 32K and 64K, states 0–2 (78
+    environments, scales no experiment has used).
+  - It would be reported separately, and pooled with E2c only as a secondary analysis.
+- **Other caveats:**
+  - The run crosses midnight Pacific, so the agent's date changes from 2026-11-14 to 2026-11-15
+    partway through. Each environment's six runs start together, so the change hits all methods
+    alike.
+  - The 5-hour quota window will run out at least once. Quota-cut runs are re-queued and do not
+    use up an attempt.
+  - *Added 05:40 UTC, during the run:* `bench/core/scheduler.py` gained a retry for runs that an
+    adapter flags as infrastructure trouble (`score["infra"]`; CompLit only). The running E2c
+    process had already loaded the old code, and the LOCA adapter never sets the flag, so E2c
+    is unaffected.
+
+### E2c results
+
+*Added 2026-11-15 07:30 UTC.* The run took 05:07–07:25 UTC.
+- All 312 jobs were scored on their first attempt: 307 completed runs and 5 ADAPT crashes (its
+  known `TypeError: unhashable type: 'list'`; 1 `adapt`, 4 `adapt+anytime`), which count as
+  failures as in E1.
+- There were no retries, no quota pauses and no scorer errors.
+
+| Method | 16K | 128K | All | 95% CI |
+|---|---|---|---|---|
+| `codex` | 17/26 | 10/26 | 27/52 = 51.9% | 38–66% |
+| `codex+anytime` | 19/26 | 13/26 | 32/52 = 61.5% | 47–75% |
+| `adapt` | 18/26 | 10/26 | 28/52 = 53.8% | 39–68% |
+| `adapt+anytime` | 17/26 | 9/26 | 26/52 = 50.0% | 36–64% |
+| `compass-noautodesign` | 20/26 | 14/26 | 34/52 = 65.4% | 51–78% |
+| **`compass` v3** | **22/26** | **17/26** | **39/52 = 75.0%** | 61–86% |
+
+**Planned comparisons** (52 pairs; Holm over the three):
+
+| v3 vs | v3 wins / losses | Δ (95% CI, cluster bootstrap) | McNemar p | Holm p |
+|---|---|---|---|---|
+| `codex+anytime` | 10 / 3 | +13.5 (−1.9 to +26.9) | 0.092 | 0.185 |
+| `compass-noautodesign` | 10 / 5 | +9.6 (−5.8 to +25.0) | 0.302 | 0.302 |
+| `codex` | 14 / 2 | +23.1 (+9.6 to +36.5) | 0.004 | **0.013** |
+
+- **v3 is first on fresh environments, and it beats production Codex after correction.**
+- **Against the best-effort control (+13.5) and against itself without the design call
+  (+9.6), the gains point the same way as E2b and dev, but neither is significant at 52 pairs.**
+  As the plan warned, a difference of about 10 points needs more pairs.
+- **v3 kept most of its dev score.** It solved 82.7% on the dev instances, where it was fitted,
+  and 75.0% on new data at the same scales: about 2 fewer per 26 at each scale (16K 24 → 22,
+  128K 19 → 17).
+  - *Correction:* an interim look at 44 of the 52 environments (taken while the run was going,
+    for a progress summary) showed 80%. The last 8 environments, all at 128K, lowered it.
+- **Secondary:**
+  - v3 vs `adapt+anytime`: +25.0 (14 / 1, p = 0.001); vs `adapt`: +21.2 (13 / 2, p = 0.007).
+  - At 128K, v3 beats each baseline by 15–31 points: `codex` 8 / 1 (p = 0.039),
+    `adapt+anytime` 8 / 0 (p = 0.008), `codex+anytime` 6 / 2 (p = 0.29).
+- **The structure design is what separates COMPASS from the control.** Without it (same code,
+  design call off), COMPASS ties `codex+anytime` again (34 vs 32; 9 / 7), as E2's COMPASS did on
+  test (49 vs 49).
+- **The anytime sentence helped Codex less here** (+9.6, 11 / 6, p = 0.33; it was +14.1 in E1) and
+  did not help ADAPT (−3.8).
+- **Per task class** (solved of 4):
+  - v3 leads clearly on UpdateMaterialInventory (4 vs at most 2 for any baseline) and
+    CanvasListTest (4 vs 2).
+  - v3 trails on CanvasArrangeExam (2 vs 4 for `codex+anytime` and `compass-noautodesign`) and
+    solves no ApplyPhDEmail run (0/4; at most 1/4 for the others).
+- **Gates and structures (v3):**
+  - 9 settle blocks: 8 in runs that ended solved, 1 in a failed run;
+  - 2 withhold blocks, both in failed runs;
+  - 62 coverage tables, 60 with a recorded size, 58 of those backed by their source at the end.
+    One NhlB2bAnalysis 128K run recorded 11 teams against a quoted "10 team rows" and failed.
+  - Without the design call, the gate made 9 withhold blocks, 8 of them in runs that failed.
+- **Cost (median input tokens, 16K / 128K):** v3 747K / 1,044K against 261K / 344K for
+  `codex+anytime`, about 2.9× and 3.0×. The equal-budget comparison (E5) is still open.

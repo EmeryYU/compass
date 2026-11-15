@@ -1,0 +1,19 @@
+# P3 dev check, round 4 (dev split only: LOCA 16K and 128K, state 0): C1's automatic structure
+# design at run start (compass/epistemic/design.py). `compass` = full with the design call;
+# `compass-noautodesign` = the version frozen for E2. Both run interleaved, two repeats each
+# (seeds 1-2 are repeat runs of the same environment), because one run per task cannot separate
+# methods closer than ~15 points (E2_REPORT.md, Finding 3).
+name = "p3_loca_dev4"
+benchmark = "loca"
+methods = ["compass", "compass-noautodesign"]
+seeds = [1, 2]
+concurrency = 6
+max_attempts = 3
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [0]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

@@ -1,0 +1,19 @@
+# E2 on LOCA (test split, COMPASS_PLAN.md §4.5): COMPASS full and the P2 base vs E1's baselines
+# (codex, codex+anytime, adapt, adapt+anytime in results/e1_loca + e1_loca_abtest256k), on the same
+# 13 tasks x {8K, 256K} x 3 environment seeds. COMPASS is frozen as of the P3 dev check
+# (PHASE3_REPORT.md); nothing is tuned on these scales. The ABTesting 256K environments are E1's
+# cached builds (symlinked into _env_cache); every other environment is built for this experiment.
+name = "e2_loca"
+benchmark = "loca"
+methods = ["compass-base", "compass"]
+seeds = [1]
+concurrency = 6
+max_attempts = 3
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

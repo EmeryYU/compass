@@ -1,0 +1,17 @@
+# E1 (COMPASS_PLAN.md §4.5): the cheapest control first -- how much of the gap is just "dare to
+# answer"? Planned on FQ and WANDR >=1K; run on LOCA because those need data/keys we don't have.
+# Methods: production Codex and ADAPT, each with and without the anytime shell (same
+# never-withhold prompt suffix; 300 s finalization grace at timeout for codexrun; ADAPT's answer
+# rendered from its data_structures/ at timeout). 13 tasks x {8K, 256K} x 3 environment seeds.
+name = "e1_loca"
+benchmark = "loca"
+methods = ["codex", "codex+anytime", "adapt", "adapt+anytime"]
+seeds = [1]
+concurrency = 6
+max_attempts = 3
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200

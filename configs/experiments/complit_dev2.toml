@@ -1,0 +1,18 @@
+# CompLit dev check of COMPASS v4 (abstention flag from the design call; the stop gate asks for a
+# search aimed at each stated condition before an abstention). 30 standard + 30 unmet dev items
+# (the first 10 + 10 are complit_dev's), codex and compass, concurrency 2 (arXiv 429s, see
+# COMPLIT_SETUP.md 6b). compass/ fingerprint in COMPLIT_SETUP.md.
+name = "complit_dev2"
+benchmark = "complit"
+methods = ["codex", "compass"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "dev"
+settings = ["standard", "unmet"]
+n_per_setting = 30
+wall_clock_s = 3600

@@ -1,0 +1,14 @@
+# P3 live check on the toy task (bench/smoke): COMPASS full (base + C1 epistemic cells + C4
+# finalization) vs the P2 base, on the easy variant and the compaction-forcing variant. Checks
+# that mark/gaps/budget are used, that cell checks fire, and that the Stop hook's block protocol
+# works in real Codex runs.
+name = "p3_smoke"
+benchmark = "smoke"
+methods = ["compass", "compass-base"]
+seeds = [1]
+concurrency = 4
+max_attempts = 1
+
+[benchmark_args]
+variants = ["easy", "compact"]
+wall_clock_s = 900
