@@ -1,0 +1,16 @@
+# C1 automatic design: end-to-end smoke test on one dev task (LOCA 16K, state 0).
+name = "p3c1_smoke"
+benchmark = "loca"
+methods = ["compass"]
+seeds = [1]
+concurrency = 1
+max_attempts = 1
+
+[benchmark_args]
+scales = ["16k"]
+states = [0]
+tasks = ["NhlB2bAnalysisS2LEnv"]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

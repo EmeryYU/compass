@@ -1,0 +1,21 @@
+# E1, ABTesting at 256K only: the 12 jobs moved out of e1_loca (results/e1_loca, status
+# "moved"). With six environments built at once, this task's setup (~3.3 GB of BigQuery data,
+# CPU-bound under Rosetta) ran past the 30-minute limit every time; no agent run started.
+# Here each environment seed is built once (bench/adapters/loca.py, env_cache) and every method
+# gets a copy-on-write clone of it. Same methods, prompt, budget and evaluator as e1_loca.
+# Analysis merges both result folders.
+name = "e1_loca_abtest256k"
+benchmark = "loca"
+methods = ["codex", "codex+anytime", "adapt", "adapt+anytime"]
+seeds = [1]
+concurrency = 4
+max_attempts = 3
+
+[benchmark_args]
+scales = ["256k"]
+tasks = ["ABTestingS2LEnv"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

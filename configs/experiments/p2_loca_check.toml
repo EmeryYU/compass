@@ -1,0 +1,15 @@
+# P2 check: COMPASS base end to end on LOCA (2 tasks, 8K, state 0).
+# Note: when this ran, method "compass" meant the P2 base. Since P3, "compass" is the full method
+# and the base is "compass-base"; the results in results/p2_loca_check are base-mode runs.
+name = "p2_loca_check"
+benchmark = "loca"
+methods = ["compass"]
+seeds = [1]
+concurrency = 2
+max_attempts = 1
+
+[benchmark_args]
+scales = ["8k"]
+tasks = ["WoocommerceStockAlertS2LEnv", "AcademicWarningS2LEnv"]
+states = [0]
+wall_clock_s = 3600

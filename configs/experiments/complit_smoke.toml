@@ -1,0 +1,15 @@
+# CompLit smoke run (COMPLIT_SETUP.md): production Codex on the first 3 standard + 3 unmet items
+# of the dev split, with the shared arXiv MCP server and the standard 60-minute budget.
+# A plumbing check, not a result: dev items are for tuning COMPASS and never reported as test.
+name = "complit_smoke"
+benchmark = "complit"
+methods = ["codex"]
+seeds = [1]
+concurrency = 3
+max_attempts = 2
+
+[benchmark_args]
+split = "dev"
+settings = ["standard", "unmet"]
+n_per_setting = 3
+wall_clock_s = 3600

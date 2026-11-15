@@ -1,0 +1,16 @@
+# OfficeQA Pro dev check of COMPASS v4 (answer-format rule; "unavailable" in the answer slot counts
+# as withheld when the task does not allow abstaining). compass only, on the 23 dev questions;
+# paired with codex from officeqa_dev. See OFFICEQA_SETUP.md.
+name = "officeqa_dev2"
+benchmark = "officeqa"
+methods = ["compass"]
+seeds = [1]
+concurrency = 3
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "dev"
+wall_clock_s = 3600

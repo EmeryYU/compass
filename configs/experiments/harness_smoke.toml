@@ -1,0 +1,9 @@
+name = "harness_smoke"
+benchmark = "smoke"
+methods = ["codex", "adapt"]
+seeds = [1]
+concurrency = 2
+max_attempts = 1
+
+[benchmark_args]
+variants = ["easy"]

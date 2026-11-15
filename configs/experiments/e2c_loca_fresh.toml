@@ -1,0 +1,23 @@
+# E2c: COMPASS v3 on fresh LOCA environments. v3 (C1 design call + coverage tables + size check) was
+# fitted over three dev rounds on the 26 dev environments (16K/128K, state 0) and never run on the
+# test split. Here every method runs on 52 environments no experiment has used: 16K and 128K at
+# environment states 1 and 2 (LOCA seeds 123, 456), so the data differ from the dev builds while the
+# scales match. Six methods, one run each. Plan and comparisons: E2_REPORT.md, "E2c".
+# Method code: compass/ fingerprint 4b7623e3a0896450 (unchanged since the round-6 freeze, 03:04 UTC);
+# whole-harness fingerprint aa56fea0b8f1719f (adds: quota classifier, ADAPT git ceiling, disk guard).
+name = "e2c_loca_fresh"
+benchmark = "loca"
+methods = ["codex", "codex+anytime", "adapt", "adapt+anytime", "compass-noautodesign", "compass"]
+seeds = [1]
+concurrency = 6
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

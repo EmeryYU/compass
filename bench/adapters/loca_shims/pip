@@ -1,0 +1,4 @@
+#!/bin/sh
+# No-op `pip` for LOCA environment setup (see loca_helper.py): never install into a global Python.
+echo "loca_shims/pip: skipped 'pip $*' (packages are provided by LOCA's venv)" >&2
+exit 0

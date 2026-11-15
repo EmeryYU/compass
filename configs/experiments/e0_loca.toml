@@ -1,0 +1,14 @@
+# E0 harness sanity check (COMPASS_PLAN.md §4.5): LOCA, 13 tasks (SetConfCrDdl and ExcelMarketResearch excluded) x {8K, 256K} x 1 environment
+# seed (state 0), production Codex and ADAPT. Compare with ADAPT paper Table 2 (Codex row:
+# 92.9 at 8K, 69.0 at 256K; ADAPT row: 85.7 and 73.8; those use 3 seeds).
+name = "e0_loca"
+benchmark = "loca"
+methods = ["codex", "adapt"]
+seeds = [1]
+concurrency = 4
+max_attempts = 2
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0]
+wall_clock_s = 3600

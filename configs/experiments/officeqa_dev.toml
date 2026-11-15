@@ -1,0 +1,16 @@
+# OfficeQA Pro dev check (corpus-only): codex and compass on the 23 dev questions (salted-hash split
+# of the 133 Pro questions; see bench/adapters/officeqa.py). Anything tuned for COMPASS on OfficeQA
+# is tuned here and frozen before officeqa_test. See OFFICEQA_SETUP.md.
+name = "officeqa_dev"
+benchmark = "officeqa"
+methods = ["codex", "compass"]
+seeds = [1]
+concurrency = 3
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "dev"
+wall_clock_s = 3600

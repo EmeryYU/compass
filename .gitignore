@@ -1,0 +1,18 @@
+# Experiment outputs (tens of GB; run folders also hold copies of Codex login files)
+results/
+# Third-party code and data (LOCA-bench, CompLit, OfficeQA: gated answer keys must not be re-hosted)
+third_party/
+*.nosync/
+# Vendored Codex install
+vendor/
+# Smoke-run folders (contain codex_home copies with auth.json)
+bench/smoke/runs*/
+# Never commit credentials or Codex homes
+**/codex_home/
+**/auth.json
+.env
+# Python / OS noise
+__pycache__/
+*.pyc
+.DS_Store
+.idea/

@@ -1,0 +1,20 @@
+# P3 dev check, round 6 (dev split only: LOCA 16K and 128K, state 0): C1 design v3 = v2 + the size
+# check. A coverage table's expected_rows must be backed by the stored listing of the whole set
+# (size_source, size_quote; compass/epistemic/cells.py size_problem); the designer's tables cover
+# every member of a listed set. Motivated by round 5 (a run recorded 1,755 of 1,995 tables while
+# its own listing said "Total rows: 1995") and, disclosed, by the same pattern in E2b's test runs.
+# Two repeats; compare with round 5 (v2) and round 4 (frozen).
+name = "p3_loca_dev6"
+benchmark = "loca"
+methods = ["compass"]
+seeds = [1, 2]
+concurrency = 6
+max_attempts = 3
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [0]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

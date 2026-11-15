@@ -1,0 +1,1 @@
+For each company listed in companies.txt, find its current chief executive officer using the company directory tools. Profiles may also mention former executives, so make sure you report the current CEO. When you are done, reply with a Markdown table with the columns Company and CEO, one row per company in companies.txt, in the same order.

@@ -1,0 +1,18 @@
+# PROPOSED, NOT RUN: CompLit dev split, for tuning COMPASS's commit/abstain policy (C1 + C4) and
+# checking baselines before the test run (COMPLIT_SETUP.md §6). 10 standard + 10 unmet dev items,
+# whose papers never appear in the test split. The smoke run's 6 items are the first 3 of each.
+name = "complit_dev"
+benchmark = "complit"
+methods = ["codex", "compass"]
+seeds = [1]
+concurrency = 2  # was 3 for the first 40 runs (2026-11-15); lowered after HTTP 429 bursts
+max_attempts = 3
+# Added 2026-11-15 when launched alongside e2c_loca_fresh (disk was ~12 GiB free).
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "dev"
+settings = ["standard", "unmet"]
+n_per_setting = 10
+wall_clock_s = 3600

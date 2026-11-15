@@ -1,0 +1,18 @@
+# P3 dev check, second round (dev split only: LOCA 16K and 128K, state 0). Same environments as
+# p3_loca_dev; COMPASS after one dev-split change: the post-compaction digest is sized to the
+# window and warns about compaction thrash (compass/hooks/session_start.py). Codex is not re-run:
+# compare with p3_loca_dev's codex runs (bench.analysis.e1_report ... --suffix p3_loca_dev2=v2).
+name = "p3_loca_dev2"
+benchmark = "loca"
+methods = ["compass-base", "compass"]
+seeds = [1]
+concurrency = 6
+max_attempts = 3
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [0]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

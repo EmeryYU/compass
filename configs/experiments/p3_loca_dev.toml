@@ -1,0 +1,18 @@
+# P3 dev check on LOCA's dev split: scales 16K and 128K, which no test experiment uses (E0/E1/E2
+# test at 8K and 256K). COMPASS full vs the P2 base vs production Codex, 13 tasks x 1 environment
+# seed (state 0). Anything tuned for COMPASS (prompts, C4 thresholds, later C7 gates) is tuned
+# here only and frozen before the test runs.
+name = "p3_loca_dev"
+benchmark = "loca"
+methods = ["codex", "compass-base", "compass"]
+seeds = [1]
+concurrency = 6
+max_attempts = 3
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [0]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

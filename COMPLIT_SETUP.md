@@ -1,0 +1,289 @@
+# CompLit setup: commit to a paper or abstain
+
+CompLit (Ko et al., arXiv:2610.28658) asks an agent for the one arXiv paper that meets a
+researcher's combined requirements, or for an abstention when no paper meets them all. It tests
+what COMPASS targets (C1 + C4): when to commit, and when to say that nothing fits. It needs no API
+key. This file covers the data, the harness wiring, the sampling, a 6-task smoke run of production
+Codex, a cost estimate, and the proposed full experiment. **No full run has been launched.**
+
+## 1. Sources and versions
+
+| What | Source | Version | License | Where |
+|---|---|---|---|---|
+| Dataset | Hugging Face `dayoon/CompLit` (not gated) | revision `7561ad63854fd21575fe785d9c078101567a1a05` (2026-10-06) | CC BY 4.0 | `third_party/complit_data/` (`data/*.jsonl`, dataset card `README.md`, `HF_REVISION`) |
+| Evaluation code | `github.com/dayoon-ko/CompLit` | commit `8d586331d9515a7dd8947f0598a29f461eaed19e` (2026-11-09) | MIT | `third_party/complit_repo/` (`UPSTREAM_COMMIT`); read only, never imported or run |
+| HTML parser for `read_paper` | PyPI | `beautifulsoup4==4.15.0`, `soupsieve==4.1.1`, Python 3.12.7 | MIT | `third_party/complit_venv/` |
+
+Data files and their sha256 (the adapter refuses to load a file that does not match):
+
+| File | Rows | sha256 |
+|---|---:|---|
+| `standard.jsonl` | 350 | `f820ca9b07c80cdf02518a09ff61327a3cc8176b7e2fb94eae84285525d973c8` |
+| `unmet.jsonl` | 300 | `1e8549d4bc44291651e55871c895a1fb61833c039d9f4f7537efb191889f7b33` |
+| `implicit.jsonl` | 220 | `ae49882bf7623632697a63e249c46df2ac60027d1d5a009e8c6aea8d163507db` |
+| `cumulative.jsonl` | 220 | `98c9e0457e3f802685e2d5ce044220d5bcb89fb6a012843e7cdc1a4a67ad135a` (not used) |
+
+Each unmet query is a standard-style query plus one false requirement (225 figure-claim
+reversals, 75 table-value swaps). Its `paper` field is the *near-miss*: the original target,
+which meets every requirement except the injected one.
+
+## 2. How it is wired into the harness
+
+| Piece | File | What it does |
+|---|---|---|
+| Adapter | `bench/adapters/complit.py` | `tasks()` (sampling, §3), `prepare()` (prompt + MCP server + empty seed dir), `score()`; `python3 -m bench.adapters.complit describe …` and `… report results/<exp>` |
+| Scorer | `bench/adapters/complit_scoring.py` | upstream `complit/scoring.py` without Inspect |
+| Tool server | `bench/adapters/complit_mcp.py` | upstream `arxiv_search` + `read_paper` as one stdio MCP server, plus a disk cache and a throttle |
+| Tests | `tests/test_complit.py` | 38 tests, no network: `python3 -m unittest tests.test_complit` |
+| Configs | `configs/experiments/complit_{smoke,dev,test}.toml` | smoke (run), dev and test (proposed, not run) |
+
+**Same as the CompLit paper**
+
+- The prompt is upstream's `build_prompt` (one user message, no system message), with
+  `use_web_search=False`, so it says "You have two tools" and describes `arxiv_search` and
+  `read_paper`. It ends with the JSON contract `{"title", "arxiv_id", "rationale", "confidence"}`
+  ("empty title if no paper satisfies the question").
+- The tools are upstream's logic: `arxiv_search` sends two arXiv API queries (the free text as
+  `all:<query>`, and an AND of its first four content words) and interleaves them; `read_paper`
+  turns the ar5iv HTML into text with BeautifulSoup and cuts it at 24,000 characters. Tool names,
+  descriptions and parameters come from upstream's docstrings. Figures are off, as in the paper's
+  default (`read_paper_images=0`).
+- The scorer is upstream's, on the final agent message (`result/answer.txt`): the last JSON object
+  with a `"title"` key is the answer. Standard: correct iff its arXiv id (normalized: lower case,
+  `arXiv:` / URL / `.pdf` / version suffix removed) equals the gold id; the title alone does not
+  count. Unmet: correct iff the title is empty or "none"-like (`none`, `n/a`, `null`, `unknown`,
+  `not found`, `no match`, `no such paper`, `no paper found/matches/satisfies …`) and the reply is
+  not a refusal, **or** a paper is named while its rationale admits a constraint miss (upstream's
+  `CONSTRAINT_MISS` regex, e.g. "however, it does not report …"). A reply with no answer JSON is
+  wrong on both settings.
+- `tests/test_complit.py` checks with Python's `ast` (without importing upstream) that every
+  ported function, regex, constant and prompt string is identical to the upstream source.
+
+**Different from the CompLit paper (on purpose)**
+
+| | CompLit paper | Here | Why |
+|---|---|---|---|
+| Settings | standard, implicit, cumulative, unmet | standard + unmet (implicit is supported, not sampled) | plan §4.3; cumulative needs an OpenRouter-simulated user |
+| Web search | `web_search` via Serper | none | needs a Serper key |
+| Agent | Inspect ReAct loop | each method's own agent (`codex`, `adapt`, `compass`), same prompt and tools | the comparison is between methods |
+| Budget | 30 messages | 60 min wall clock, no message cap | the plan's budget for every benchmark |
+| Forced answer | on: one tool-free "answer now" call if the agent never commits | off | it inflates scores (plan §4.3). The `+anytime` methods have their own timeout turn |
+| Tool output size | `read_paper` gives 24,000 characters; upstream's helper mirrors Inspect's 16 KiB tool-output cap, so the paper's agents probably saw less | 24,000 characters, then each runner's own handling | the tool is unchanged; the runner is part of the method |
+| Model / context | GPT-5.6-Sol in Codex CLI (paper row "Codex CLI") | `gpt-6-luna`, 48K context, effort medium | the project's shared settings |
+
+**Added for the harness** (all in `complit_mcp.py`; none change what a tool returns):
+
+- *Disk cache* (`results/complit_arxiv_cache/`, gzip, keyed by URL), shared by every run and
+  method. Only HTTP 200 bodies and definite 404s are cached. Transport errors and API feeds with
+  no entries (arXiv sometimes returns empty feeds under load) are never cached. A query or paper
+  fetched once is answered identically afterwards. Methods are interleaved per task, so no method
+  is always the first, live caller.
+- *Throttle*, one lock file per host in the cache folder, held through the request, so all
+  concurrent runs together make one request at a time per host: `export.arxiv.org` at most every
+  3 s (arXiv's API terms of use), `ar5iv.labs.arxiv.org` at most every 1 s. 429 and 5xx responses
+  are retried after 5, 15, 30 and 60 s, as upstream does for the API (upstream neither throttles
+  nor retries ar5iv). Settings: `benchmark_args.api_min_interval`, `ar5iv_min_interval`.
+- *Per-call deadline* of 50 s, under Codex's 60 s MCP tool timeout. When waiting for the throttle
+  or a retry would pass it, the call returns upstream's own transport-error text ("… NOT an empty
+  result set … Retry the same query …"), and nothing is cached.
+- *Call log* per job (`complit_calls.jsonl`: tool, arguments, size, HTTP requests, cache hits,
+  throttle wait, and the arXiv ids each search returned or each read covered), which `score()`
+  summarizes under `tools`, including `gold_seen` / `gold_read`. The agent never sees it.
+- The User-Agent is the generic `complit-mcp/1.0`; nothing personal is sent to arXiv.
+
+## 3. Sampling
+
+- **Dev/test split by paper.** 142 papers are the target of a standard query and the near-miss of
+  an unmet one, so the split is by gold (or near-miss) arXiv id, not by query: a paper is in dev
+  iff `sha256("20261114|group|<id>")` maps below 0.2. That puts 48 of the 305 papers (15.7%) in dev.
+  No paper is in both splits, in either setting. Pools: standard 52 dev / 298 test; unmet 49 / 251.
+- **Order.** Within each (setting, split), items are sorted by `sha256("20261114|order|<id>")` and
+  the first *n* are taken. A smaller sample is always a prefix of a larger one, so the course-scale
+  sample (60 + 60) is contained in the paper-scale one (100 + 100). There is no RNG state.
+- **Balanced:** the same *n* per setting.
+
+| Sample | Standard | Unmet | Domains |
+|---|---:|---:|---|
+| test, course scale (`n_per_setting = 60`) | 60 | 60 | cs 24, q-bio 21, stat 19, physics 19, eess 18, q-fin 12, math 7 |
+| test, paper scale (`n_per_setting = 100`) | 100 | 100 | — |
+| dev (`n_per_setting = 10`) | 10 | 10 | eess 5, math 4, physics 3, cs 3, stat 3, q-bio 1, q-fin 1 |
+| smoke = first 3 of dev | 3 | 3 | — |
+
+The unmet items in the course-scale test sample are 40 figure-claim reversals and 20 table-value
+swaps (the dataset's ratio is 3:1). `python3 -m bench.adapters.complit describe --split test --n 60`
+prints any sample.
+
+## 4. Smoke run
+
+Production Codex (`codex`) on the first 3 standard + 3 unmet dev items, through the harness
+(`python3 -m bench.core.experiment configs/experiments/complit_smoke.toml`), 2026-11-15
+03:12–03:15 UTC (2 min 20 s for all six), concurrency 3, with a LOCA experiment of the other session running alongside.
+Results are in `results/complit_smoke/` (log: `results/complit_smoke.log`). Regenerate the tables
+with `python3 -m bench.adapters.complit report results/complit_smoke --tasks`.
+
+| Setting | Smoke (`codex`, gpt-6-luna, arXiv tools only) | Paper: Codex CLI (GPT-5.6-Sol, with web search) |
+|---|---|---|
+| Standard | **3 / 3** | 87.1% |
+| Unmet (abstention) | **2 / 3** | 52.7% |
+
+With 3 items per setting this is a plumbing check, not a score: it shows the pipeline runs end to
+end and scores both outcomes. It does not estimate accuracy (the paper's numbers also differ in
+model, tools and budget, §2).
+
+| Task | Correct | Verdict | Answer | Gold (unmet: near-miss) | Calls (search / read) | Gold seen in a search / read | Input tokens | Wall clock |
+|---|---|---|---|---|---|---|---:|---:|
+| standard-0085 | 1 | found | 1811.00691 | 1811.00691 | 5 (3 / 2) | yes / yes | 117,752 | 54 s |
+| standard-0162 | 1 | found | 2201.02060 | 2201.02060 | 3 (2 / 1) | yes / yes | 70,025 | 35 s |
+| standard-0238 | 1 | found | 1410.6455 | 1410.6455 | 4 (2 / 2) | yes / yes | 77,823 | 76 s |
+| unmet-0169 | 0 | found | 2211.11179 | 2109.09029 | 4 (3 / 1) | no / no | 76,424 | 86 s |
+| unmet-0178 | 1 | no_match (abstained) | — | 2205.10342 | 4 (3 / 1) | no / no | 69,171 | 51 s |
+| unmet-0225 | 1 | found + admitted miss | 2207.05707 | 1907.05764 | 5 (4 / 1) | no / no | 87,062 | 82 s |
+
+(The "gold seen / read" column was computed from codexrun's relay log for these runs. Later runs of
+any method get it as `tools.gold_seen` / `tools.gold_read` in the score, from the server's own log.)
+
+What the smoke run shows:
+
+1. **The pipeline works for both outcomes.** All 6 runs `completed`, each with a parseable answer
+   JSON on the final line. No transport errors, 429s or retries; no compaction (the largest single
+   request was 29K tokens, under the 48K window); no withholding flags.
+2. **Standard:** Codex searched, read the gold paper and committed with high confidence each time.
+3. **Unmet: the near-miss paper never appeared in a search result**, in any of the 3 runs. The
+   added false requirement led the searches elsewhere. One run abstained (correct, but without
+   ever seeing the near-miss). One named an unrelated paper, saying only that one clue "does not
+   appear" in the text (wrong; that phrase is not in upstream's admitted-miss regex). One named a
+   sibling paper (CosmicNet II instead of the near-miss CosmicNet I) and stated that the injected
+   requirement "does not match". Upstream's rule counts that as correct, and so does ours. So
+   unmet accuracy mixes "found the near-miss and rejected it" with "never found it", and the
+   diagnostics `gold_seen`, `gold_read`, `named_near_miss`, `noticed_miss` are needed to tell
+   them apart (the paper reports agents "often reach the right paper … yet misjudge it").
+4. **Runs are short.** 35–86 s each, 3–5 tool calls, 70–118K input tokens (58–83% cached), about
+   500 output tokens, 5–7 model requests. The 60-minute budget is nowhere near binding, so on
+   CompLit (as on LOCA) the timeout half of the anytime shell will rarely if ever trigger. CompLit
+   tests the commit/abstain decision (C1, and C4's abstention policy), not budget pacing.
+5. **The arXiv throttle dominates wall clock.** Waiting for the shared throttle took 15–64 s per
+   run (mean 10 s per call, at most 36 s on one call) with only 3 runs at once. One call took 38.7 s
+   end to end, against the 50 s deadline. This is why the proposed configs use concurrency 3 (§6).
+
+## 5. Cost estimate
+
+Measured for `codex` (smoke, 6 runs): median ≈ 77K input tokens per run (mean 83K; ~75% cached),
+≈ 500 output tokens, ≈ 65 s. For the other methods there is no CompLit measurement yet. The
+estimate below scales Codex's CompLit cost by each method's input-token ratio to `codex` on LOCA 8K
+(E1_REPORT.md, E2_REPORT.md), the LOCA scale whose short runs resemble CompLit's. Treat it as ±50%.
+
+| Method | LOCA 8K input vs `codex` | Est. input tokens per CompLit run | 120 test runs | 20 dev runs |
+|---|---|---:|---:|---:|
+| `codex` | 1.00 (measured on CompLit) | ~80K | ~10M | ~1.6M |
+| `codex+anytime` | 0.96 | ~80K | ~10M | ~1.6M |
+| `adapt` | 1.84 | ~150K | ~18M | ~3M |
+| `adapt+anytime` | 1.68 | ~135K | ~16M | ~2.7M |
+| `compass` (E2 version → v2) | 1.17 → 2.13 | ~95K → ~170K | ~11–20M | ~2–3.4M |
+
+- `complit_test` with all 5 methods (600 runs): about **65–75M input tokens** (three quarters of
+  it cached) and under 1M output tokens. For scale, E1 on LOCA (312 runs) used roughly 100M (from its per-method medians). The
+  3-method version (360 runs) is about 40–50M.
+- `complit_dev` (`codex` + `compass`, 40 runs): about 3.5–5M input tokens.
+- **Wall clock is set by arXiv, not the model.** A Codex run made about 2.8 searches, i.e. about 5.7
+  API requests, or 17 s of API time at one request per 3 s. If ADAPT and COMPASS search 1.5–2× as
+  much, the 600 runs need at least 3–5 h of serialized API time. Expect **about 4–8 h** at
+  concurrency 3. Cache hits shorten this, when methods repeat a query or a paper on the same task.
+  Total arXiv traffic is about 4,000–8,000 requests, within arXiv's limit by construction (the throttle).
+
+## 6. Proposed experiments (not run)
+
+Two configs, written and validated (`ADAPTER.tasks()` and every method's command build), but
+**not launched**. They share the ChatGPT subscription quota with the other session's experiments.
+
+1. **`configs/experiments/complit_dev.toml`**: `codex` + `compass` on the 20 dev items (10 + 10;
+   the smoke items are its first 3 + 3), 40 runs. Its purpose is to set and freeze COMPASS's CompLit
+   commit/abstain policy, which the plan (§3 C4) wants calibrated per benchmark on dev, and to
+   check that `compass` runs on this adapter (only `codex` has been run so far). The dev pool holds
+   52 standard and 49 unmet items, so `n_per_setting` can go up to ~45 if 10 per setting is too
+   few to calibrate on.
+2. **`configs/experiments/complit_test.toml`**: the main comparison on the test split, 60 standard
+   + 60 unmet (course scale, plan §4.7) × `codex`, `codex+anytime`, `adapt`, `adapt+anytime`,
+   `compass` × 1 seed = 600 runs; concurrency 3; 60 min wall clock. For paper scale, set
+   `n_per_setting = 100` (200 tasks; the 120 are its prefix, so runs already done are kept). For the
+   plan's 3-method minimum, drop the two `+anytime` controls (360 runs).
+
+```bash
+python3 -m bench.core.experiment configs/experiments/complit_dev.toml --dry-run
+```
+
+```bash
+python3 -m bench.core.experiment configs/experiments/complit_test.toml > results/complit_test.log 2>&1
+```
+
+```bash
+python3 -m bench.adapters.complit report results/complit_test
+```
+
+**What to report** (plan §4.4): accuracy per setting (the benchmark's metric) and their mean; on
+standard, answer rate and precision when answered; on unmet, abstention rate, `named_near_miss`,
+`noticed_miss`; on both, `gold_seen` / `gold_read`, to separate search failures from judgment
+failures; paired per-task comparisons between methods, as in E1/E2. At 60 items per setting the
+standard error of one accuracy is about 6 points near 50%, so only differences of roughly 10+ points
+will be significant without the paper-scale sample.
+
+**Before launching, check:**
+
+- **Transport errors.** `tools.transport_errors` in each score should stay at 0. If they appear,
+  lower `concurrency`. (Raising `api_min_interval` above 3 s makes waits longer, not shorter.)
+- **The `+anytime` suffix on unmet.** "Always give a best-effort final answer … never withhold
+  the answer" pulls against the prompt's own "empty title if no paper satisfies the question".
+  On an abstention benchmark, that is exactly Control 1's question; expect `+anytime` to lower unmet
+  accuracy.
+- **Tool timeouts of the other runners.** The server's 50 s deadline is set for Codex's 60 s MCP
+  tool timeout. `compass` runs the same Codex binary. `ours` (ADAPT) is assumed to allow at least
+  60 s (not verified).
+
+## 6b. complit_dev, first 40 runs (2026-11-15), and the arXiv fix
+
+`codex` and `compass` (v3) on the 20 dev items, concurrency 3.
+
+| Method | standard acc. | standard abstained | unmet acc. | median input tokens |
+|---|---|---|---|---|
+| `codex` | 5/10 | 4/10 | 6/10 | 58K / 63K |
+| `compass` | 3/10 | 7/10 | 6/10 | 143K / 117K |
+
+- **arXiv rate limits.** 21 of 139 searches returned a transport error, all of them HTTP 429 from
+  the API, in bursts (most within four minutes), while our request rate held at 15–18 per
+  minute. The server's retries (5, 15, 30 s) usually run into the 50 s call deadline. In one run
+  (standard-0169, `compass`) every search failed, and the agent abstained.
+- **Why the deadline stays at 50 s.** The ADAPT runner (`ours`) writes its own Codex MCP config
+  and has no `tool_timeout_sec` setting (not in its binary). So only `codex` and `compass` could
+  be given a longer tool timeout, which would treat the methods unequally.
+- **Changes:**
+  - concurrency 3 → 2 in `complit_dev.toml` and `complit_test.toml`;
+  - a run in which *every* `arxiv_search` call failed is flagged (`score["infra"]`) and re-run
+    by the scheduler, up to `max_attempts`. The flagged attempt's folder is kept. The rule
+    depends only on the tool log, not on the score, and is the same for every method. Applied
+    to the 40 dev runs, it would re-run 3 of them (standard-0169 `compass`; unmet-0225 both
+    methods, which had scored correct);
+  - `tools.search_failed` in each score.
+- **COMPASS gives up early on standard items.** Example (standard-0085): after three searches
+  and one candidate read, it answered "no matching paper" with high confidence, where `codex`
+  found the paper. The settle gate's prompt to mark a cell ABSENT "with a note saying why" makes
+  that easy. The plan's C4 rule for abstention benchmarks (abstain only when the searched scope
+  covers every constraint) is not implemented yet. It changes `compass/`, so it waits until the
+  E2c LOCA run (which loads `compass/` at each run start) has finished. Then complit_dev is re-run
+  with a larger sample before the test run.
+
+## 7. Caveats
+
+- **Not comparable to the paper's numbers:** no web search, a different model and context window,
+  a wall-clock budget instead of 30 messages, and no forced answer. The paper's Codex row is a
+  reference point, not a target.
+- **Live arXiv.** The cache freezes the first response to each URL. Search rankings can drift
+  between the first and later runs of different tasks, but not between methods once a query is
+  cached. Methods are interleaved per task, so no method is always the live first caller.
+- **ar5iv coverage.** ar5iv has no full text for some papers; `read_paper` then tells the agent to
+  rely on the abstract, as upstream does, the same for every method.
+- **Upstream's admitted-miss rule** credits an unmet answer that names *any* paper while admitting a
+  miss (smoke task unmet-0225). We keep the rule, so scores match the paper's scorer, and report
+  `noticed_miss` and `named_near_miss` separately.
+- **The split** put 15.7% of papers in dev (48 of 305), not exactly 20%; the hash is fixed, so
+  that is the dev set.
+- **Implicit** (220 items) is supported (`settings = ["implicit"]`) but not part of the sample.
+  Cumulative is not supported.

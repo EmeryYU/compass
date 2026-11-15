@@ -1,0 +1,17 @@
+# E2b on LOCA (test split): COMPASS v2 (C1's design call: requirements + coverage tables; frozen at
+# fingerprint 7b9bd19ff44de48a after dev rounds 4-5) on E2's 78 test environments, as clones of
+# E2's cached builds (_env_cache symlinked to e2_loca's). Plan and comparisons: E2_REPORT.md, "E2b".
+name = "e2b_loca"
+benchmark = "loca"
+methods = ["compass"]
+seeds = [1]
+concurrency = 6
+max_attempts = 3
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

@@ -1,0 +1,23 @@
+# PROPOSED, NOT RUN: CompLit main comparison on the test split (COMPLIT_SETUP.md §6).
+# 60 standard + 60 unmet test items (course scale; set n_per_setting = 100 for paper scale: the
+# 120 items are a prefix of the 200) x 5 methods x 1 seed = 600 runs. Drop the two +anytime
+# controls for the plan's 3-method minimum (360 runs).
+# Run only after COMPASS's CompLit settings are frozen on complit_dev; it shares the ChatGPT
+# subscription quota with every other experiment.
+name = "complit_test"
+benchmark = "complit"
+methods = ["codex", "codex+anytime", "adapt", "adapt+anytime", "compass"]
+seeds = [1]
+# All concurrent runs share one arXiv API throttle (one request per 3 s, arXiv's terms of use).
+# complit_dev at 3 runs: 21 of 139 searches hit HTTP 429 (in bursts) and one run lost every search,
+# so 2 (2026-11-15). A run whose every search failed is re-run as infrastructure trouble.
+concurrency = 2
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "test"
+settings = ["standard", "unmet"]
+n_per_setting = 60
+wall_clock_s = 3600

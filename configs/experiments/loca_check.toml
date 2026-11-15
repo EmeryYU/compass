@@ -1,0 +1,13 @@
+# One LOCA task on both methods: checks the adapter end to end before E0.
+name = "loca_check"
+benchmark = "loca"
+methods = ["codex", "adapt"]
+seeds = [1]
+concurrency = 2
+max_attempts = 1
+
+[benchmark_args]
+scales = ["8k"]
+tasks = ["WoocommerceStockAlertS2LEnv"]
+states = [0]
+wall_clock_s = 3600

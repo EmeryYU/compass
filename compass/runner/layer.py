@@ -1,0 +1,139 @@
+"""The COMPASS context-management layer on top of codexrun (bench/codexrun/layer.py).
+
+Modes:
+  passthrough  only the model proxy (local compaction with Codex's default prompt); no extra
+               tools or instructions. Verifies the seam; also C7's "passthrough" gate.
+  base         + the ADAPT-equivalent base (P2): full-result store with a tool relay, the context
+               tools (ls/ref/save/declare_objective/budget), developer instructions, the COMPASS
+               compaction prompt, hooks (time notices, post-compaction digest, stop logging),
+               and an answer view written on timeout. Equals `full --ablate epistemic,budget`.
+  full         + C1 epistemic cells (mark/gaps, design in declare_objective, invariant checks,
+               annotated answer view, and the structure design at run start: one model call
+               through the proxy, compass/epistemic/design.py) + C4 budget-aware finalization
+               (budget() with coverage, yield and a recommendation; converge/finalize notices;
+               the stop gate).
+
+Ablations (--ablate a,b): epistemic (C1 off), budget (C4 off: no recommendation, notices or stop
+gate), stopgate (only the stop gate off), anytime (no answer view at timeout), autodesign (no
+structure design at run start: the agent may still declare one, as in the version frozen for E2).
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+from bench.codexrun.layer import Layer
+
+from .proxy import ModelProxy
+
+COMPASS = Path(__file__).resolve().parents[1]
+PROMPTS = COMPASS / "prompts"
+
+
+class CompassLayer(Layer):
+    runner = "compass"
+    compaction = "local (COMPASS model proxy as provider)"
+
+    def __init__(self, mode: str = "base", login: Path | None = None, ablate: set[str] | None = None,
+                 task: str | None = None, model: str | None = None):
+        assert mode in ("passthrough", "base", "full")
+        self.mode = mode
+        self.name = f"compass-{mode}"
+        self.login = Path(login or Path.home() / ".codex" / "auth.json").expanduser()
+        self.ablate = set(ablate or ()) | ({"epistemic", "budget"} if mode == "base" else set())
+        self.proxy: ModelProxy | None = None
+        self.state_dir: Path | None = None
+        self.run_dir: Path | None = None
+        self.task, self.model = task, model
+        self.server_names: list[str] = []
+        self.design: dict | None = None
+
+    # -- before config --------------------------------------------------------------------
+    def transform_servers(self, servers: dict, *, run_dir: Path, workspace: Path) -> dict:
+        self.run_dir = run_dir
+        self.server_names = sorted(servers)
+        self.state_dir = run_dir / "compass"
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        (self.state_dir / "config.json").write_text(json.dumps(
+            {"mode": self.mode, "ablate": sorted(self.ablate), "policy": {}}, indent=1))
+        if self.mode == "passthrough":
+            return servers
+        # Create the store (WAL mode, schema) once, before Codex starts every tool relay at once.
+        from compass.store.store import Store
+        Store(self.state_dir).db.close()
+        from compass.mcp import wiring
+        return wiring.wrap_servers(servers, state_dir=self.state_dir, workspace=workspace)
+
+    # -- config ---------------------------------------------------------------------------
+    def configure(self, conf: dict, *, home: Path, run_dir: Path, workspace: Path) -> None:
+        self.proxy = ModelProxy(run_dir / "requests", self.login,
+                                transform=None if self.mode == "passthrough" else self._transform)
+        base_url = self.proxy.start()
+        conf["model_provider"] = "compass"
+        conf.setdefault("model_providers", {})["compass"] = {
+            "name": "compass", "base_url": base_url, "env_key": "COMPASS_PROXY_KEY", "wire_api": "responses"}
+        if self.mode == "passthrough":
+            return
+        parts = [(PROMPTS / "instruction.md").read_text()]
+        if "epistemic" not in self.ablate:
+            parts.append((PROMPTS / "instruction_epistemic.md").read_text())
+            if "autodesign" not in self.ablate and self.task and self.state_dir:
+                from compass.epistemic import design
+                self.design = design.run(self.state_dir, workspace, base_url=base_url,
+                                         model=self.model or conf.get("model"), task=self.task,
+                                         servers=self.server_names)
+                if self.design.get("instructions"):
+                    parts.append(self.design["instructions"])
+        if "budget" not in self.ablate:
+            parts.append((PROMPTS / "instruction_budget.md").read_text())
+        conf["developer_instructions"] = "\n".join(parts)
+        conf["compact_prompt"] = (PROMPTS / "compact.md").read_text()
+        if self.state_dir and conf.get("model_context_window"):  # the post-compaction notice sizes its advice
+            cfg_path = self.state_dir / "config.json"
+            cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
+            cfg["context_window"] = int(conf["model_context_window"])
+            cfg_path.write_text(json.dumps(cfg, indent=1))
+        conf["features"]["hooks"] = True
+        from compass.hooks import config as hooks_config
+        home.mkdir(parents=True, exist_ok=True)
+        hooks_config.write_hooks(home, state_dir=self.state_dir, python=sys.executable, ablate=self.ablate)
+
+    def env(self) -> dict:
+        return {"COMPASS_PROXY_KEY": "local"}
+
+    def exec_args(self) -> list[str]:
+        return [] if self.mode == "passthrough" else ["--dangerously-bypass-hook-trust"]
+
+    def start(self, *, run_dir: Path, workspace: Path, deadline: float) -> None:
+        if self.state_dir:
+            (self.state_dir / "budget.json").write_text(json.dumps(
+                {"started": time.time(), "deadline": deadline, "workspace": str(workspace)}))
+
+    def stop(self) -> None:
+        if self.proxy:
+            self.proxy.stop()
+
+    def fallback_answer(self, *, run_dir: Path, workspace: Path, status: str) -> str | None:
+        if self.mode == "passthrough" or "anytime" in self.ablate:
+            return None
+        from compass.structures.answer_view import render
+        return render(workspace, self.state_dir, annotate="epistemic" not in self.ablate)
+
+    def record(self) -> dict:
+        p = self.proxy
+        d = self.design
+        return {"mode": self.mode, "ablate": sorted(self.ablate),
+                "proxy_usage": p.usage_total if p else None, "last_quota": p.last_quota if p else None,
+                "design": None if d is None else {
+                    "ok": d.get("ok"), "latency_s": d.get("latency_s"), "usage": d.get("usage"),
+                    "written": d.get("written"), "error": d.get("error"),
+                    "requirements": len((d.get("design") or {}).get("requirements") or [])}}
+
+    # -- context hook on every model request ------------------------------------------------
+    def _transform(self, req: dict, ctx: dict) -> dict | None:
+        """Base mode leaves requests unchanged; components that rewrite the working context
+        (e.g. a budget line before each request) attach here."""
+        return None

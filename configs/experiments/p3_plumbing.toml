@@ -1,0 +1,13 @@
+# P3 plumbing check (integration only; the prompts steer the agent, so these are not results):
+#   ask    the stop gate must block a question-to-the-user stop, and the run must still end with an answer
+#   track  declare_objective(design) and mark must work from Codex code mode
+name = "p3_plumbing"
+benchmark = "smoke"
+methods = ["compass"]
+seeds = [1]
+concurrency = 2
+max_attempts = 1
+
+[benchmark_args]
+variants = ["ask", "track"]
+wall_clock_s = 900

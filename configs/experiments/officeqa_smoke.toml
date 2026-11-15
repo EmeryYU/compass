@@ -1,0 +1,16 @@
+# OfficeQA Pro smoke run: the first 3 dev questions (corpus-only), codex and compass (v3), to check
+# the adapter, the corpus MCP server and the scorer end to end. See OFFICEQA_SETUP.md.
+name = "officeqa_smoke"
+benchmark = "officeqa"
+methods = ["codex", "compass"]
+seeds = [1]
+concurrency = 2
+max_attempts = 2
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "dev"
+n = 3
+wall_clock_s = 3600
