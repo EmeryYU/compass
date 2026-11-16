@@ -1,4 +1,5 @@
-# PROPOSED, NOT RUN: OfficeQA Pro main comparison (corpus-only) on the 110 test questions x 5 methods
+# OfficeQA Pro main comparison (corpus-only), pre-registered in OFFICEQA_SETUP.md §6; COMPASS is v4.1
+# (compass/ 4f589d1862b8e8d0). 110 test questions x 5 methods
 # = 550 runs. Run only after COMPASS is frozen on officeqa_dev. It shares the ChatGPT subscription
 # quota with every other experiment. See OFFICEQA_SETUP.md.
 name = "officeqa_test"

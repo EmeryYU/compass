@@ -1,0 +1,16 @@
+# OfficeQA Pro dev check of COMPASS v4.1 (v4 with the single-answer design rule narrowed to tasks
+# whose only deliverable is the final reply). compass only, 23 dev questions; compare with
+# officeqa_dev (codex, v3) and officeqa_dev2 (v4). See OFFICEQA_SETUP.md.
+name = "officeqa_dev3"
+benchmark = "officeqa"
+methods = ["compass"]
+seeds = [1]
+concurrency = 3
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "dev"
+wall_clock_s = 3600

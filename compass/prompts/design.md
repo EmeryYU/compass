@@ -8,7 +8,7 @@ Return JSON with:
   - Keep exact names from the task: file names, sheet and bucket names, email subjects, column headers, formats, labels.
   - Only what the task asks for. No exploration or verification steps, and no "report to the user" or "ask the user" steps (the final answer is always given anyway). Never add an action the task does not ask for.
   - Each entry has an `id` ("R1", "R2", ...), a `description` (imperative, at most 30 words), and `evidence`: what will show it is done (the file written and what it must contain, the call that sends, creates or updates something, or the value determined).
-  - When the task asks for one final answer (a number, a title, one JSON object), that answer is ONE entry. The facts needed to reach it (which table, which bureau, which year) are steps toward it, not entries.
+  - When the task's ONLY deliverable is one answer in the final reply (a number, a title, one JSON object), with no files to write, messages to send or records to change, that answer is ONE entry. The facts needed to reach it (which table, which bureau, which year) are steps toward it, not entries. Tasks that ask for files, messages or changes keep one entry per deliverable.
   - Usually 1 to 6 entries.
 
 - `coverage_tables`: one per set of items that a deliverable must cover completely, when the agent has to enumerate the set from the data: the courses to check, the scenario tables to aggregate, the orders, customers, replies, products, teams or receipts to process. They make an incomplete pass visible (items never listed or never handled).

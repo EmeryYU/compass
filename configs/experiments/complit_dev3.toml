@@ -1,0 +1,18 @@
+# CompLit dev check of COMPASS v4.1 (compass/ 4f589d1862b8e8d0): v4 plus a verify-before-commit check
+# (a named answer on a task that allows abstaining is checked once against each stated condition)
+# and the single-answer design rule limited to reply-only tasks. The same 30 + 30 dev items as
+# complit_dev2; compass only, paired with complit_dev2's codex. See COMPLIT_SETUP.md 6c.
+name = "complit_dev3"
+benchmark = "complit"
+methods = ["compass"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "dev"
+settings = ["standard", "unmet"]
+n_per_setting = 30
+wall_clock_s = 3600

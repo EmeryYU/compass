@@ -1,0 +1,16 @@
+# One CompLit dev item with ADAPT: checks that `ours` starts the arXiv MCP server and that its answer
+# reaches the scorer, before complit_test includes ADAPT. See COMPLIT_SETUP.md.
+name = "complit_adaptcheck"
+benchmark = "complit"
+methods = ["adapt"]
+seeds = [1]
+concurrency = 1
+max_attempts = 2
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "dev"
+settings = ["standard"]
+n_per_setting = 1
+wall_clock_s = 3600
