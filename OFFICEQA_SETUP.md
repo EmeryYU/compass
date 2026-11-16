@@ -148,6 +148,30 @@ officeqa_dev's.
 - **Gate:** the stop gate made 12 settle blocks and 1 withhold block. The abstention flag was
   never set (correct: OfficeQA does not allow abstaining).
 
+## 4d. officeqa_dev3: COMPASS v4.1 (2026-11-15)
+
+- **What changed:** v4.1 (compass/ `4f589d1862b8e8d0`) narrows the single-answer design rule to
+  tasks whose only deliverable is the reply, and adds a verify-before-commit check for tasks that
+  allow abstaining. For OfficeQA the code path is effectively the same as v4: the verify check
+  never fired (0 blocks), and OfficeQA tasks are reply-only either way.
+- **Result:** 23 dev questions, all completed on the first attempt.
+
+| Method | exact | ≤0.1% | ≤1% | ≤5% | median input |
+|---|---|---|---|---|---|
+| `codex` | 3/23 | 4 | 6 | 9 | 151K |
+| `compass` v3 | 3/23 | 5 | 8 | 12 | 390K |
+| `compass` v4 | 8/23 | 10 | 10 | 14 | 311K |
+| `compass` v4.1 | 5/23 | 5 | 9 | 11 | 316K |
+
+- **v4 → v4.1:** v4 alone 4, v4.1 alone 1 (p = 0.38). With practically the same code, this
+  measures run-to-run noise: a single pass over 23 questions moves by several questions.
+- **The two runs together** solved 9 distinct questions. The v4 generation's level on dev is
+  about 5–8 of 23, against 3 for `codex` and v3, but the evidence is weak.
+  - v4.1 vs `codex`: `codex` alone 1, v4.1 alone 3 (p = 0.63).
+  - v4.1 vs v3: v3 alone 2, v4.1 alone 4.
+- **Consequence:** only the test split (110 questions) can show whether COMPASS beats Codex
+  here.
+
 ## 5. Proposed experiments
 
 1. **`officeqa_dev.toml`:** `codex` and `compass` on the 23 dev questions, 46 runs. Anything
@@ -168,3 +192,28 @@ officeqa_dev's.
   shifted, `nan` placeholders). Every method sees the same text.
 - **Scorer leniency.** Year-like numbers in the answer are ignored, and units are normalized.
   These are upstream rules, kept so scores match the official scorer.
+
+## 6. Test run (pre-registered)
+
+*Plan recorded 2026-11-16 01:10 UTC, before the run started. Results are added below it.*
+
+- **Config:** `configs/experiments/officeqa_test.toml`.
+- **Data:** the 110 Pro test questions, corpus-only. None has been run by any method.
+- **Methods:** `codex`, `codex+anytime`, `adapt`, `adapt+anytime`, `compass` (v4.1, frozen at
+  compass/ `4f589d1862b8e8d0`; harness fingerprint `b86e35c6a5e8c674`).
+  - One run each, 550 runs, interleaved per question.
+  - Concurrency 3, 60-minute wall clock.
+- **Metric:** `reward.py` at tolerance 0 (exact). 0.1%, 1% and 5% are secondary.
+- **Planned comparisons** (110 questions paired, exact McNemar, Holm over these two):
+  1. `compass` vs `codex+anytime`;
+  2. `compass` vs `codex`.
+
+  Secondary:
+  - the tolerance levels;
+  - single-source vs multi-source questions (`n_sources`);
+  - `adapt` and `adapt+anytime`;
+  - tagged and non-numeric answers, gold-file found/read;
+  - stop-gate blocks and cost.
+- **Expectation from dev** (23 questions, noisy): the v4 generation solved 5–8 against 3 for
+  `codex`; two passes with practically the same code differed by 3 questions. The test result
+  is the evidence; dev is not.

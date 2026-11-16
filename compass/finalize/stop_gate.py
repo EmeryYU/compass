@@ -1,6 +1,6 @@
 """C4: the stop gate, consulted by the Codex Stop hook each time the agent tries to end its turn.
 
-Three checks, each with a cap so the gate can never loop:
+Four checks, each with a cap so the gate can never loop:
   1. never withhold (at most 2 blocks): the final message is empty, asks the user to decide or
      confirm, or says the deliverable was not produced. This is a non-interactive run, so the
      agent is asked to finish with its best answer and state what is missing. When the task does
@@ -17,6 +17,10 @@ Three checks, each with a cap so the gate can never loop:
      strongest candidates were checked against all of them. This is C4's rule for benchmarks that
      reward abstention (plan §3.6): abstain only when the searched scope covers the constraints.
      CompLit dev showed abstentions after three searches.
+  4. verify before committing (v4.1; at most 1 block, same window): when the task allows answering
+     that nothing qualifies and the final answer names one, the agent is asked to check it against
+     each stated condition from its text. The other half of C4's rule: commit only when every
+     constraint holds. complit_dev2 showed v4 naming near-miss papers on unmet items.
 
 COMPASS's own check, deliberately separate from the evaluation harness's detector
 (bench/core/outcomes.py), which is never imported by the method. Both look for the same
@@ -68,6 +72,7 @@ def _ends_with_question(t: str) -> bool:
 MAX_WITHHOLD_BLOCKS = 2
 MAX_SETTLE_BLOCKS = 1
 MAX_COMMIT_BLOCKS = 1
+MAX_VERIFY_BLOCKS = 1
 
 TAG = re.compile(r"<FINAL_ANSWER>\s*(.*?)\s*</FINAL_ANSWER>", re.I | re.S)
 NON_ANSWER = re.compile(
@@ -91,6 +96,8 @@ def non_answer(message: str | None) -> str | None:
         return None
     if not slot:
         return "the answer tags are empty"
+    if re.fullmatch(r"(?:none|nothing|null|no answer|n/a)[.!]?", slot.strip(), re.I):
+        return f"the answer is {slot[:80]!r} instead of a value"
     if not re.search(r"\d", slot) and NON_ANSWER.search(slot):
         return f"the answer is {slot[:80]!r} instead of a value"
     return None
@@ -104,6 +111,20 @@ def abstains(message: str | None) -> str | None:
     if objs and EMPTY_ANSWER_FIELD.search(objs[-1]):
         return "the final answer is empty"
     return non_answer(t)
+
+
+NAMED_ANSWER_FIELD = re.compile(r'"(?:title|answer)"\s*:\s*"(?!\s*(?:none|n/a)?\s*")[^"]+"', re.I)
+
+
+def commits(message: str | None) -> bool:
+    """The final answer names something: the last JSON object has a non-empty title/answer, or the
+    answer slot holds an answer."""
+    t = message or ""
+    objs = re.findall(r"\{[^{}]*\}", t)
+    if objs:
+        return bool(NAMED_ANSWER_FIELD.search(objs[-1]))
+    slot = answer_slot(t)
+    return bool(slot) and non_answer(t) is None
 
 
 def withheld(message: str | None) -> str | None:
@@ -164,10 +185,9 @@ def decide(message: str | None, *, gate: dict, ev: dict | None, fraction_used: f
                     "note saying why (CONFLICTING with the candidates if sources disagree). ABSENT is a valid final "
                     "answer for that item. Do not take any action the task did not ask for. Then make sure the "
                     "deliverable the task asks for exists, and give the final answer.", "settle")
-    if (abstention_allowed and gate.get("commit", 0) < MAX_COMMIT_BLOCKS
-            and (fraction_used is None or fraction_used < settle_until)):
+    if abstention_allowed and (fraction_used is None or fraction_used < settle_until):
         ab = abstains(message)
-        if ab:
+        if ab and gate.get("commit", 0) < MAX_COMMIT_BLOCKS:
             gate["commit"] = gate.get("commit", 0) + 1
             return ("[compass stop gate] Before you answer that nothing qualifies: list the distinct conditions the "
                     "request states. Check that at least one search was aimed at each of them (alone, or paired "
@@ -175,4 +195,12 @@ def decide(message: str | None, *, gate: dict, ev: dict | None, fraction_used: f
                     "strongest candidates were checked in full against every condition. If a candidate meets "
                     "every condition, answer with it. Answer that nothing qualifies only if every candidate you "
                     "found fails a stated condition, and say which condition each one fails.", "commit")
+        if not ab and commits(message) and gate.get("verify", 0) < MAX_VERIFY_BLOCKS:
+            gate["verify"] = gate.get("verify", 0) + 1
+            return ("[compass stop gate] Before this answer stands: list each condition the request states and check "
+                    "the candidate against each one, from its own text (read it in full if you have not). If it meets "
+                    "every condition, give the same final answer again. If its text contradicts a condition, or a "
+                    "specific requirement (a dataset, method, metric or result) appears nowhere in it, it does not "
+                    "qualify: look for a candidate that meets every condition, and if there is none, answer that "
+                    "nothing qualifies and say which condition the best candidate fails.", "verify")
     return None, "allow"

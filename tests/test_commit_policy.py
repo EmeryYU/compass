@@ -74,8 +74,8 @@ class Commit(unittest.TestCase):
                                           abstention_allowed=True)[1], "allow")
 
     def test_answers_and_disallowed_tasks_pass(self):
-        self.assertEqual(stop_gate.decide(COMPLIT_ANSWER, gate={}, ev=None, fraction_used=0.2, epistemic=True,
-                                          abstention_allowed=True)[1], "allow")
+        self.assertEqual(stop_gate.decide(COMPLIT_ANSWER, gate={"verify": 1}, ev=None, fraction_used=0.2, epistemic=True,
+                                          abstention_allowed=True)[1], "allow")  # v4.1: after its one verify block
         self.assertEqual(stop_gate.decide(COMPLIT_ABSTAIN, gate={}, ev=None, fraction_used=0.2, epistemic=True)[1],
                          "allow")  # no flag (e.g. design call off): v3 behavior
 
@@ -86,3 +86,36 @@ class Commit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Verify(unittest.TestCase):
+    """v4.1: a committed answer on an abstention-allowed task is checked once against each condition."""
+    def test_committed_answer_is_checked_once(self):
+        g = {}
+        block, kind = stop_gate.decide(COMPLIT_ANSWER, gate=g, ev=None, fraction_used=0.2, epistemic=True,
+                                       abstention_allowed=True)
+        self.assertEqual(kind, "verify")
+        self.assertIn("give the same final answer again", block)
+        self.assertEqual(stop_gate.decide(COMPLIT_ANSWER, gate=g, ev=None, fraction_used=0.2, epistemic=True,
+                                          abstention_allowed=True)[1], "allow")
+
+    def test_only_on_abstention_tasks_and_named_answers(self):
+        self.assertEqual(stop_gate.decide(COMPLIT_ANSWER, gate={}, ev=None, fraction_used=0.2, epistemic=True)[1],
+                         "allow")  # OfficeQA/LOCA-style tasks: never
+        self.assertFalse(stop_gate.commits(COMPLIT_ABSTAIN))
+        self.assertTrue(stop_gate.commits(COMPLIT_ANSWER))
+        self.assertFalse(stop_gate.commits('{"title": "none", "arxiv_id": ""}'))
+        self.assertTrue(stop_gate.commits("<FINAL_ANSWER>44,463</FINAL_ANSWER>"))
+        self.assertFalse(stop_gate.commits("No email was needed because everything is paid."))
+
+    def test_abstention_then_answer_uses_separate_caps(self):
+        g = {}
+        self.assertEqual(stop_gate.decide(COMPLIT_ABSTAIN, gate=g, ev=None, fraction_used=0.2, epistemic=True,
+                                          abstention_allowed=True)[1], "commit")
+        self.assertEqual(stop_gate.decide(COMPLIT_ANSWER, gate=g, ev=None, fraction_used=0.2, epistemic=True,
+                                          abstention_allowed=True)[1], "verify")
+
+    def test_design_rule_is_limited_to_reply_only_tasks(self):
+        p = design.PROMPT.read_text()
+        self.assertIn("ONLY deliverable is one answer in the final reply", p)
+        self.assertIn("keep one entry per deliverable", p)

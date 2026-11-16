@@ -270,6 +270,68 @@ will be significant without the paper-scale sample.
   E2c LOCA run (which loads `compass/` at each run start) has finished. Then complit_dev is re-run
   with a larger sample before the test run.
 
+## 6c. complit_dev2: COMPASS v4 (2026-11-15)
+
+COMPASS v4 (compass/ fingerprint `cd5068538ca3f532`):
+- the design call sets `abstention_allowed`; it was set in all 60 runs;
+- the stop gate blocks a first abstention once, asking for a search aimed at each stated
+  condition and a full check of the strongest candidates.
+
+The run covered 30 standard and 30 unmet dev items (the first 10 + 10 are complit_dev's), with
+`codex` and v4 at concurrency 2.
+- It was interrupted by a quota outage and resumed 13 hours later.
+- 2 runs had every arXiv search fail (HTTP 429 bursts) and were re-run under the infrastructure
+  rule.
+- 4 other transport errors.
+
+| Method | standard acc. | answered | abstained | unmet acc. | named near-miss | median input (std / unmet) |
+|---|---|---|---|---|---|---|
+| `codex` | 14/30 (46.7%) | 70% | 30% | 17/30 (56.7%) | 53% | 66K / 63K |
+| `compass` v4 | **20/30 (66.7%)** | 87% | 13% | 13/30 (43.3%) | 53% | 147K / 223K |
+
+- **Paired comparisons:**
+  - standard: `codex` alone 1, v4 alone 7 (p = 0.070);
+  - unmet: `codex` alone 7, v4 alone 3 (p = 0.34).
+  - Mean of the two settings (the benchmark's metric): `codex` 51.7%, v4 55.0%.
+- **The abstention fix works on standard items.** On the first 10, v3 got 3 and v4 got 8.
+  COMPASS saw the gold paper in 70% of standard items, against 50% for `codex`: the commit
+  check makes it search more before giving up.
+- **It now commits too easily on unmet items.** It answers 60% of them, often with the
+  near-miss paper. Of the 12 unmet runs that the commit check blocked, 11 still ended with a
+  correct abstention, so the losses come from runs that committed to a near-miss straight away.
+  The plan's C4 rule has a second half, check every condition before committing, and v4 did not
+  implement it.
+- **Next (v4.1):** for tasks that allow abstaining, the stop gate also blocks a first committed
+  answer once, asking that the paper be checked against each stated condition from its text
+  before the answer stands.
+
+## 6d. complit_dev3: COMPASS v4.1 (2026-11-15)
+
+v4.1 (compass/ `4f589d1862b8e8d0`) = v4 plus a verify-before-commit check: on a task that allows
+abstaining, a first named answer is blocked once with a request to check it against each stated
+condition from its own text. It ran on the same 60 dev items as complit_dev2, `compass` only,
+paired with complit_dev2's `codex`. All 60 runs completed on the first attempt. There were 30
+transport errors (29 of them on unmet items), but none caused a full-outage re-run.
+
+| Method | standard | unmet | mean of settings | median input (std / unmet) | median wall |
+|---|---|---|---|---|---|
+| `codex` (dev2) | 14/30 | 17/30 | 51.7% | 66K / 63K | 39 s / 40 s |
+| `compass` v4 (dev2) | 20/30 | 13/30 | 55.0% | 147K / 223K | 78 s / 105 s |
+| `compass` v4.1 | 20/30 | **18/30** | **63.3%** | 320K / 498K | 162 s / 263 s |
+
+- **Paired comparisons:**
+  - v4 → v4.1 on unmet: 0 lost, 5 gained (p = 0.062); on standard: 2 / 2.
+  - v4.1 vs `codex`: standard 1 / 7 (p = 0.070); unmet 4 / 5 (p = 1.0).
+- **The verify check did what it was for.** It made 47 blocks:
+  - unmet: 20 runs, 8 of which ended correct;
+  - standard: 27 runs, 20 of which ended correct.
+  - Unmet accuracy recovered without losing v4's standard gain.
+- **Cost.** Checking candidates against their full text roughly doubled v4's input. v4.1 uses
+  about 5–8× `codex`'s input on CompLit.
+- **Caveat.** These dev items have now informed three versions (v3, v4, v4.1). The test split is
+  untouched.
+- **Decision:** freeze v4.1 for the test run.
+
 ## 7. Caveats
 
 - **Not comparable to the paper's numbers:** no web search, a different model and context window,
@@ -287,3 +349,33 @@ will be significant without the paper-scale sample.
   that is the dev set.
 - **Implicit** (220 items) is supported (`settings = ["implicit"]`) but not part of the sample.
   Cumulative is not supported.
+
+## 8. Test run (pre-registered)
+
+*Plan recorded 2026-11-16 01:10 UTC, before the run started. Results are added below it.*
+
+- **Config:** `configs/experiments/complit_test.toml`.
+- **Data:** 60 standard + 60 unmet test items. No CompLit test item has been run by any method.
+- **Methods:** `codex`, `codex+anytime`, `adapt`, `adapt+anytime`, `compass` (v4.1, frozen at
+  compass/ `4f589d1862b8e8d0`; harness fingerprint `b86e35c6a5e8c674`).
+  - One run each, 600 runs, interleaved per item.
+  - Concurrency 2: all runs share one arXiv throttle.
+  - 60-minute wall clock.
+- **Metric:** per-item correctness from the benchmark's scorer. The headline is the mean of the
+  standard and unmet accuracies (the benchmark's own summary).
+- **Planned comparisons** (all 120 items paired, exact McNemar, Holm over these two):
+  1. `compass` vs `codex+anytime`;
+  2. `compass` vs `codex`.
+
+  Everything else is secondary:
+  - per-setting accuracy, answer and abstention rates, precision when answered, named near-miss,
+    `gold_seen` / `gold_read`;
+  - `adapt` and `adapt+anytime`;
+  - stop-gate blocks and cost.
+- **Expectation from dev** (60 items; informed three COMPASS versions, so optimistic):
+  - v4.1's mean accuracy was 63.3% against 51.7% for `codex` (standard +20, unmet +3);
+  - at 120 items, a difference near 10 points may not reach significance;
+  - `+anytime` is expected to lower unmet accuracy, because its never-withhold sentence argues
+    against abstaining.
+- **Infrastructure rule:** a run in which every `arxiv_search` call failed is re-run (same rule
+  for every method). Such re-runs and all transport errors are reported per method.

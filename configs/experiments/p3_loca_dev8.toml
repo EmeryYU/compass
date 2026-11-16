@@ -1,0 +1,20 @@
+# P3 dev, round 8: COMPASS v4.1 against v3 side by side on the same day (LOCA 16K/128K, state 0, two
+# repeats). Round 7 found v4 below v3 (37 vs 43 of 52) with possible date and selection effects;
+# running both interleaved separates the code change from them. `compass@v3` runs the v3 snapshot
+# (results/compass_v3_pkg, fingerprint 4b7623e3a0896450); `compass` is v4.1. PHASE3_REPORT.md, round 8.
+name = "p3_loca_dev8"
+benchmark = "loca"
+methods = ["compass@v3", "compass"]
+seeds = [1, 2]
+concurrency = 5
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [0]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

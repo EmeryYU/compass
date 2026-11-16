@@ -1,4 +1,5 @@
-# PROPOSED, NOT RUN: CompLit main comparison on the test split (COMPLIT_SETUP.md §6).
+# CompLit main comparison on the test split, pre-registered in COMPLIT_SETUP.md §8. COMPASS is v4.1
+# (compass/ 4f589d1862b8e8d0), frozen after complit_dev3, officeqa_dev3 and LOCA dev round 8.
 # 60 standard + 60 unmet test items (course scale; set n_per_setting = 100 for paper scale: the
 # 120 items are a prefix of the 200) x 5 methods x 1 seed = 600 runs. Drop the two +anytime
 # controls for the plan's 3-method minimum (360 runs).

@@ -452,3 +452,81 @@ same environments.
   look for the same behavior). The 3 blocked messages were read by hand.
 - **Quota.** The weekly window was at 78% after round 1 (71% before it); 159 of its runs were
   the gem-bug retries. It resets about 15 hours after 11:07 UTC.
+
+## Round 7: v4 regression check on LOCA dev (2026-11-15)
+
+- **What v4 changes:** COMPASS v4 (compass/ fingerprint `cd5068538ca3f532`) was made for CompLit
+  and OfficeQA (COMPLIT_SETUP.md 6b, OFFICEQA_SETUP.md 4b–4c):
+  - the design call records whether the task allows answering that nothing qualifies;
+  - one design-prompt rule: a task's single final answer is one requirement;
+  - one instruction: follow the task's answer format;
+  - two stop-gate checks: an answer slot holding "unavailable", and a commit check before an
+    abstention.
+- **Run:** same protocol as round 6 (26 dev environments × 2 repeats). It was interrupted by a
+  quota outage and a session restart, so 20 runs used agent date 2026-11-14 and 32 used
+  2026-11-15. No run was cut mid-way; jobs paused in the retry state resumed.
+- **Results:**
+
+| Version | 16K | 128K | All | median input (16K / 128K) |
+|---|---|---|---|---|
+| v3 (round 6) | 24/26 | 19/26 | 43/52 | 716K / 1.08M |
+| v4 (round 7) | 22/26 | 15/26 | 37/52 | 799K / 1.12M |
+
+- **Paired comparison:** v3 alone solved 7 runs, v4 alone 1 (McNemar p = 0.070). v4's two repeats
+  disagree on 5 of 26 environments, against 1 for v3.
+- **The new stop-gate checks never fired on LOCA** (0 commit and 0 withhold blocks; the abstention
+  flag was never set), as the replay of 442 LOCA final messages had predicted. So any difference
+  comes from the design prompt or the instruction text.
+- **The designs did change:**
+  - 56 coverage tables against 62 for v3;
+  - fewer requirements or tables in 7 runs, including UpdateMaterialInventory 16K (v3: 7
+    requirements and 3 tables in both repeats; v4: 6 and 1, then 5 and 2) and ApplyPhDEmail 16K
+    (2 → 1 requirement);
+  - both of those lost a run.
+  - The likely cause is the new rule ("a single final answer is one requirement") applied to
+    tasks whose deliverables are files and emails.
+- **Other factors:**
+  - v3's 43/52 was the best of three dev rounds; on fresh environments v3 scored 75% (E2c). Some
+    of the drop is likely regression to the mean.
+  - Both WoocommerceNewWelcome 128K losses came after the date changed. The task selects
+    customers by a recent-days window, so it may be date-sensitive.
+- **Decision:**
+  - Narrow the rule to tasks whose only deliverable is the answer in the final reply (v4.1).
+  - Then compare v4.1 with v3 run side by side on the same day (`compass@v3` runs the v3
+    snapshot from `results/compass_v3_snapshot.tar.gz`). This separates the code change from
+    date and noise before anything is frozen.
+
+## Round 8: v4.1 against v3 on the same day (2026-11-15)
+
+- **v4.1** (compass/ `4f589d1862b8e8d0`) is v4 with two changes:
+  - the single-answer design rule applies only to tasks whose only deliverable is the final
+    reply;
+  - for tasks that allow abstaining, a verify-before-commit check (COMPLIT_SETUP.md 6c).
+- **Setup:** `compass@v3` runs the v3 snapshot (`results/compass_v3_snapshot.tar.gz`,
+  fingerprint `4b7623e3a0896450`) with the current harness. Both arms ran interleaved on the 26
+  dev environments × 2 repeats, the same day and with the same agent date.
+- **Incident, fixed before the run that counts:**
+  - The first launch of `compass@v3` actually loaded the project's v4.1 package. `python -m`
+    puts the working directory, the project root, ahead of `PYTHONPATH`.
+  - We stopped it after 4 runs and deleted those runs. Snapshot methods now launch from the
+    snapshot's root.
+  - A test now launches exactly as runs do and checks which package is imported.
+  - In the counted run, all 52 `compass@v3` runs loaded their hooks from the snapshot and had no
+    v4 design fields, and no v4.1 run used the snapshot.
+
+| Arm | 16K | 128K | All | coverage tables | median input | repeat disagreement |
+|---|---|---|---|---|---|---|
+| v3 (snapshot) | 20/26 | 17/26 | 37/52 | 62 | 837K | 3/26 |
+| v4.1 | 19/26 | 18/26 | 37/52 | 61 | 880K | 7/26 |
+
+- **Paired comparison:** v3 alone 6, v4.1 alone 6 (p = 1.0). v4.1 does not regress LOCA. Its
+  designs are back to v3's size (61 vs 62 coverage tables), which supports round 7's diagnosis
+  that v4's broad single-answer rule had shrunk them.
+- **The same v3 code solved 37/52 today against 43/52 in round 6.** So round 7's apparent
+  regression (v4 37 vs v3 43) was mostly not the code. It was round 6's high score (the best of
+  three tuning rounds) plus run-to-run variation.
+- **Lesson:** on this split, identical code moves by about ±6 of 52 between rounds. A version
+  comparison needs both arms run interleaved, as here.
+- **New checks:** none of v4.1's checks fired on LOCA (0 commit, 0 verify blocks).
+- **Decision:** v4.1 can be frozen for the test runs, pending the CompLit check of its
+  verify-before-commit gate (complit_dev3).

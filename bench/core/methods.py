@@ -61,6 +61,22 @@ def build_command(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None
         tail += ["--seed", str(seed_dir)]
     for f in follow_ups:
         tail += ["--follow-up", f]
+    if "@" in method:
+        # A frozen COMPASS version from a snapshot: `compass@v3` runs results/compass_v3_pkg/compass
+        # (extracted from results/compass_v3_snapshot.tar.gz) with the current harness. Its hooks, CDI
+        # server and tool relay locate their package from their own path, so they use the snapshot too.
+        base, tag = method.split("@", 1)
+        root = PROJECT / "results" / f"compass_{tag}_pkg"
+        if not base.startswith("compass") or not (root / "compass" / "__init__.py").is_file():
+            raise KeyError(f"unknown method {method!r} (no snapshot at {root})")
+        argv, env = build_command(base, sh, prompt=prompt, seed_dir=seed_dir, mcp_json=mcp_json,
+                                  wall_clock_s=wall_clock_s, task_id=task_id, runs_root=runs_root, follow_ups=follow_ups)
+        env["PYTHONPATH"] = os.pathsep.join([str(root), str(PROJECT)])
+        # `python -m` puts the working directory first on sys.path, ahead of PYTHONPATH: launched from
+        # the project root it would load the project's compass/, not the snapshot. Launch from the
+        # snapshot root instead (all paths passed to the runner are absolute). Popped by launch().
+        env[LAUNCH_CWD] = str(root)
+        return argv, env
     env = dict(os.environ)
     if method in ("codex", "codex+multiagent", "codex+anytime"):
         argv = [sys.executable, "-m", "bench.codexrun", "run", *_common(sh), *tail]
@@ -94,6 +110,7 @@ def build_command(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None
     raise KeyError(f"unknown method {method!r}")
 
 
+LAUNCH_CWD = "_BENCH_LAUNCH_CWD"
 RUN_LINE = re.compile(r"^(\S+)\s+(/.*run\.json)\s*$", re.M)
 
 
@@ -108,8 +125,9 @@ def launch(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None, mcp_s
                               follow_ups=follow_ups)
     (job_dir / "command.json").write_text(json.dumps({"argv": argv[:2] + ["…"] + argv[-12:]}, indent=1))
     # Generous outer timeout: the runners enforce wall_clock_s themselves.
+    cwd = env.pop(LAUNCH_CWD, None) or PROJECT
     with open(job_dir / "runner.log", "w") as log:
-        proc = subprocess.run(argv, cwd=PROJECT, env=env, stdout=subprocess.PIPE, stderr=log, text=True,
+        proc = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=log, text=True,
                               timeout=wall_clock_s + 900)
     (job_dir / "runner.stdout").write_text(proc.stdout)
     m = RUN_LINE.search(proc.stdout)

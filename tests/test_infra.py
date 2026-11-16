@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -154,3 +155,25 @@ class InfraRetry(unittest.TestCase):
             self.assertEqual((status, attempts), ("done", 2))
             self.assertIn("infra", json.loads(score))
             self.assertTrue((Path(d) / "jobs" / "t1" / "codex-s1" / "attempt1").exists())
+
+
+class SnapshotMethod(unittest.TestCase):
+    def test_compass_at_tag_puts_the_snapshot_first(self):
+        from bench.core.methods import PROJECT, Shared, build_command
+        root = PROJECT / "results" / "compass_v3_pkg"
+        if not (root / "compass" / "__init__.py").is_file():
+            self.skipTest("no v3 snapshot extracted")
+        argv, env = build_command("compass@v3", Shared(), prompt="p", seed_dir=None, mcp_json=Path("/x/m.json"),
+                                  wall_clock_s=60, task_id="t", runs_root=Path("/x/runs"), follow_ups=[])
+        self.assertEqual(env["PYTHONPATH"].split(os.pathsep)[0], str(root))
+        self.assertIn("compass", argv)
+        # End to end: launched the way launch() launches it, Python must import the snapshot's package
+        # (round 8's first attempt imported the project's compass/ because `-m` puts the cwd first).
+        from bench.core.methods import LAUNCH_CWD
+        cwd = env.pop(LAUNCH_CWD)
+        out = subprocess.run([sys.executable, "-c", "import compass, compass.hooks.config as h; print(compass.__file__); print(h.HERE)"],
+                             cwd=cwd, env=env, capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertTrue(all(x.startswith(str(root)) for x in out), out)
+        with self.assertRaises(KeyError):
+            build_command("compass@nope", Shared(), prompt="p", seed_dir=None, mcp_json=Path("/x/m.json"),
+                          wall_clock_s=60, task_id="t", runs_root=Path("/x/runs"), follow_ups=[])
