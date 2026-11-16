@@ -16,12 +16,17 @@ Modes:
 Ablations (--ablate a,b): epistemic (C1 off), budget (C4 off: no recommendation, notices or stop
 gate), stopgate (only the stop gate off), anytime (no answer view at timeout), autodesign (no
 structure design at run start: the agent may still declare one, as in the version frozen for E2).
+
+Opt-in components (--enable a,b): evict (the requests of turns that have ended are replaced in the
+window by a pointer to their stored text; compass/runner/evict.py). Off by default, so runs
+without the flag are the method as evaluated before.
 """
 from __future__ import annotations
 
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -38,8 +43,16 @@ class CompassLayer(Layer):
     compaction = "local (COMPASS model proxy as provider)"
 
     def __init__(self, mode: str = "base", login: Path | None = None, ablate: set[str] | None = None,
-                 task: str | None = None, model: str | None = None):
+                 task: str | None = None, model: str | None = None, enable: set[str] | None = None,
+                 prompts: list[str] | None = None):
         assert mode in ("passthrough", "base", "full")
+        unknown = set(enable or ()) - {"evict"}
+        assert not unknown, f"unknown --enable component(s): {sorted(unknown)}"
+        self.enable = set(enable or ()) if mode != "passthrough" else set()
+        self.prompts = list(prompts or ([task] if task else []))
+        self._evict_lock = threading.Lock()
+        self._evicted: set[int] = set()
+        self._evict_requests = 0
         self.mode = mode
         self.name = f"compass-{mode}"
         self.login = Path(login or Path.home() / ".codex" / "auth.json").expanduser()
@@ -58,7 +71,8 @@ class CompassLayer(Layer):
         self.state_dir = run_dir / "compass"
         self.state_dir.mkdir(parents=True, exist_ok=True)
         (self.state_dir / "config.json").write_text(json.dumps(
-            {"mode": self.mode, "ablate": sorted(self.ablate), "policy": {}}, indent=1))
+            {"mode": self.mode, "ablate": sorted(self.ablate), "enable": sorted(self.enable), "policy": {}},
+            indent=1))
         if self.mode == "passthrough":
             return servers
         # Create the store (WAL mode, schema) once, before Codex starts every tool relay at once.
@@ -125,7 +139,9 @@ class CompassLayer(Layer):
     def record(self) -> dict:
         p = self.proxy
         d = self.design
-        return {"mode": self.mode, "ablate": sorted(self.ablate),
+        return {"mode": self.mode, "ablate": sorted(self.ablate), "enable": sorted(self.enable),
+                "evict": {"requests_rewritten": self._evict_requests,
+                          "requests_evicted": [k + 1 for k in sorted(self._evicted)]} if "evict" in self.enable else None,
                 "proxy_usage": p.usage_total if p else None, "last_quota": p.last_quota if p else None,
                 "design": None if d is None else {
                     "ok": d.get("ok"), "latency_s": d.get("latency_s"), "usage": d.get("usage"),
@@ -134,6 +150,22 @@ class CompassLayer(Layer):
 
     # -- context hook on every model request ------------------------------------------------
     def _transform(self, req: dict, ctx: dict) -> dict | None:
-        """Base mode leaves requests unchanged; components that rewrite the working context
-        (e.g. a budget line before each request) attach here."""
-        return None
+        """Base mode leaves requests unchanged; components that rewrite the working context attach
+        here. `evict`: earlier requests of the run are replaced by a pointer to their stored text."""
+        if "evict" not in self.enable or not self.state_dir:
+            return None
+        from . import evict
+        new_req, old = evict.evict(req, self.prompts)
+        if new_req is None:
+            return None
+        with self._evict_lock:
+            self._evict_requests += 1
+            fresh = [k for k in old if k not in self._evicted]
+            if fresh:                 # store the text before the first request that no longer carries it
+                from compass.store.store import Store
+                store = Store(self.state_dir)
+                for k in fresh:
+                    store.put_request(k + 1, self.prompts[k])
+                store.db.close()
+                self._evicted.update(fresh)
+        return new_req
