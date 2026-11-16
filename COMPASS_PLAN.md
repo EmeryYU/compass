@@ -589,7 +589,7 @@ course deadline (§8).
 | **P3 C1 + C4** *(built and checked on the LOCA dev split, see PHASE3_REPORT.md; C1's automatic design added in dev rounds 4–6: requirements + coverage tables (v2: 75.0% vs 63.5% for the E2 version on dev; 73.1% on test in E2b) + a size check against the source (v3: 82.7% on dev, two repeats; not run on test)* | 4–5 days | epistemic cells, design, `mark`/`gaps`/`budget`, stop gate, 80%/95% finalization | Unit tests on the state machine and invariants; FQ dev split: withhold rate ≈ 0 with no loss in precision when answered. Until FQ is available: LOCA dev split (16K and 128K, never used for testing) |
 | **P4 C2 + C3** | 4–5 days | segmenters, annotation, views, `query`, coverage ledger, normalization and rules; FQ/WC/OfficeQA adapters | FQ dev: better precision when answered and higher coverage/hour than P3 |
 | **P5 C5 + C6 + C7** | 5–6 days | frontier, coordinator, workers, ER, wrapper induction, gating; WANDR, CompLit, WebChoreArena, DeepSearchQA adapters | WANDR dev (5 tasks): more records/hour; LOCA 8K matches `codex` |
-| **P6 Full runs** *(E2, E2b and E2c on LOCA done, E2_REPORT.md; CompLit and OfficeQA Pro wired up, dev runs done)* | 7–10 days (mostly waiting on runs) | E2–E6 at test scale | All tables filled, CIs computed |
+| **P6 Full runs** *(E2, E2b and E2c on LOCA done, E2_REPORT.md; CompLit and OfficeQA Pro test runs done, COMPLIT_SETUP.md §8, OFFICEQA_SETUP.md)* | 7–10 days (mostly waiting on runs) | E2–E6 at test scale | All tables filled, CIs computed |
 | **P7 Analysis & write-up** | 3–4 days | tables, plots, error analysis, ABSENT/ER human checks | Paper draft |
 
 The total is about 5–6 weeks. If the deadline is closer, cut to the **minimal viable suite**

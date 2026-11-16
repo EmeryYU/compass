@@ -4,7 +4,8 @@ CompLit (Ko et al., arXiv:2610.28658) asks an agent for the one arXiv paper that
 researcher's combined requirements, or for an abstention when no paper meets them all. It tests
 what COMPASS targets (C1 + C4): when to commit, and when to say that nothing fits. It needs no API
 key. This file covers the data, the harness wiring, the sampling, a 6-task smoke run of production
-Codex, a cost estimate, and the proposed full experiment. **No full run has been launched.**
+Codex, a cost estimate, the dev rounds, and the pre-registered test run with its results (§8:
+COMPASS v4.1 62.5% vs `codex` 51.7%; Holm p = 0.018 vs `codex+anytime`, 0.053 vs `codex`).
 
 ## 1. Sources and versions
 
@@ -392,3 +393,94 @@ transport errors (29 of them on unmet items), but none caused a full-outage re-r
   (was `b86e35c6a5e8c674`). COMPASS is unchanged (v4.1).
 - **The run was stopped and restarted** under the new rule. It was also paused by the
   subscription quota at the time.
+
+### Test results (2026-11-16)
+
+- **Run:** 01:12–14:40 UTC, harness fingerprint `aed07c1512aaf593`, COMPASS v4.1 unchanged. Paused
+  several times for the subscription quota and for arXiv 429 bursts.
+- **Completion:** all 600 jobs were scored; none was given up.
+  - **27 earlier runs were re-run and not scored** (their folders are kept):
+    - 24 arXiv outages, where every search in the run failed: `codex` 6, `codex+anytime` 6,
+      `adapt` 5, `adapt+anytime` 4, `compass` 3.
+    - One of the `compass` outages (standard-0323) was also cut by the quota after 15 model
+      requests. The outage rule alone would have re-run it.
+    - 3 runs were cut by the quota before using any tokens: one each for `codex+anytime`, `adapt`
+      and `adapt+anytime`.
+  - **One `adapt` run crashed** (unmet-0078): ADAPT's context hook raised a TypeError, so the
+    proxy returned 502 and the turn failed. It is scored as wrong.
+- **Analysis:** `python3 -m bench.analysis.paired_report results/complit_test --planned
+  compass:codex+anytime,compass:codex --strata setting` (summary in
+  `results/complit_test_summary.json`) and `python3 -m bench.adapters.complit report
+  results/complit_test`.
+
+| Method | standard | unmet | mean of settings (95% CI) | median input | median wall |
+|---|---|---|---|---|---|
+| `codex` | 27/60 | 35/60 | 51.7% (42–61) | 66K | 41 s |
+| `codex+anytime` | 26/60 | 33/60 | 49.2% (40–58) | 66K | 46 s |
+| `adapt` | 30/60 | 34/60 | 53.3% (44–62) | 83K | n/a |
+| `adapt+anytime` | 27/60 | 30/60 | 47.5% (38–57) | 75K | n/a |
+| **`compass` v4.1** | **31/60** | **44/60** | **62.5% (53–71)** | 639K | 248 s |
+
+The two settings have 60 items each, so the mean of settings equals accuracy over all 120 items.
+The CI is Clopper–Pearson over the 120 items.
+
+**Planned comparisons** (all 120 items, Holm over the two):
+
+| COMPASS vs | wins / losses | Δ (95% CI, bootstrap over items) | McNemar p | Holm p |
+|---|---|---|---|---|
+| `codex+anytime` | 25 / 9 | +13.3 (+4.2 to +22.5) | 0.009 | **0.018** |
+| `codex` | 26 / 13 | +10.8 (+0.8 to +20.8) | 0.053 | 0.053 |
+
+- **COMPASS ranks first in both settings.** The control comparison is significant. The comparison
+  with `codex` is not, by a small margin. Its bootstrap interval excludes zero, but the
+  pre-registered test is McNemar with Holm.
+- **The gain came from unmet, not standard, which is the reverse of dev.**
+  - Dev (30 + 30 items) showed v4.1 at +20 points on standard and +3 on unmet against `codex`.
+  - Test shows +6.7 on standard (11 / 7, p = 0.48) and +15.0 on unmet (15 / 6, p = 0.078).
+  - Against `codex+anytime`, unmet alone is 15 / 4 (p = 0.019; not a planned test).
+- **How COMPASS wins on unmet: it reads the near-miss paper and then declines it.**
+  - COMPASS read the near-miss in 51 of 60 unmet items and abstained in 31 of those.
+  - `codex` read it in 34 items and abstained in only 2; in the other 32 it named the near-miss
+    as the answer.
+  - Abstention rates on unmet: COMPASS 65%, `codex` 32%.
+- **On standard, COMPASS finds more but commits less.**
+  - It read the gold paper in 41 of 60 items (`codex` 26) and was right in 30 of those.
+  - `codex` was right every time it read the gold paper (26/26).
+  - COMPASS answered 67% of standard items (`codex` 87%), with higher precision when it answered
+    (78% vs 52%).
+  - So its search advantage is partly spent on abstaining when an answer exists.
+- **The `+anytime` sentence slightly lowered both baselines** (`codex` −2.5, `adapt` −5.8; neither
+  significant). The drop was in both settings and slightly larger on unmet (`codex` −1 / −2,
+  `adapt` −3 / −4 items). That fits the expectation, since the sentence argues against abstaining.
+- **Other secondary pairs:** COMPASS vs `adapt` +9.2 (22 / 11, p = 0.080); vs `adapt+anytime`
+  +15.0 (28 / 10, p = 0.005). `adapt` vs `codex` +1.7 (p = 0.86).
+
+**Stop gate.**
+- Blocks across 120 runs: verify 91, commit 79, settle 41, withhold 4. 119 runs had at least one
+  block.
+- The design call set the abstention flag in all 120 runs.
+- **Effect of the gate:** we scored the first answer each run tried to stop with and compared it
+  with the final answer.
+  - Standard: 3 wrong → right, 4 right → wrong (net −1).
+  - Unmet: 12 wrong → right, 4 right → wrong (net +8).
+  - About 7 of COMPASS's 13-item lead over `codex` comes from the gate's re-checks. The rest
+    was already present in its first attempted answers. This is an approximation: a run without
+    the gate is not guaranteed to stop with that first answer.
+
+**Cost.**
+- Median input tokens: COMPASS about 9.7× `codex` (639K vs 66K). Totals: 94M vs 9.7M input;
+  16.7M vs 2.6M uncached; 0.73M vs 0.06M output.
+- Tool calls: COMPASS 2,258 vs 550 for `codex`. Median wall clock: about 6× (248 s vs 41 s).
+- This is more than dev's 5–8×. Comparing at equal cost (E5) is still open.
+
+**arXiv transport errors in scored runs** (partial failures, below the outage rule):
+- COMPASS 80 errors over 2,258 calls (3.5% per call, in 16 runs); the others 2–12 errors each
+  (0.4–2.6%).
+- COMPASS issued 4× the calls through the shared one-request-per-3-s throttle, so it met more 429s.
+- Its runs with a transport error were right 7 of 16 times, against 68 of 104 for those without.
+  If anything, the errors worked against COMPASS.
+
+**Caveats.**
+- One seed, 120 items. Dev informed three COMPASS versions, and its per-setting pattern did not
+  carry over to test.
+- ADAPT's wall clock is missing from its run records (a harness reporting gap, as on OfficeQA).
