@@ -217,3 +217,48 @@ officeqa_dev's.
 - **Expectation from dev** (23 questions, noisy): the v4 generation solved 5–8 against 3 for
   `codex`; two passes with practically the same code differed by 3 questions. The test result
   is the evidence; dev is not.
+
+### Test results
+
+*Added 2026-11-16 07:00 UTC.*
+- **Run:** started 2026-11-15 ~00:40 UTC. Paused once by the subscription quota (01:33–02:01 UTC);
+  the scheduler was restarted after the quota came back, and no run was cut mid-way.
+- **Completion:** all 550 jobs were scored on their first attempt. 4 ADAPT runs crashed (its known
+  `unhashable type` error) and 1 `codex+anytime` run failed; all 5 are scored as wrong.
+- **Analysis:** `python3 -m bench.analysis.paired_report results/officeqa_test --planned
+  compass:codex+anytime,compass:codex --strata n_sources --tolerances`; summary in
+  `results/officeqa_test_summary.json`.
+
+| Method | exact | accuracy (95% CI) | ≤0.1% | ≤1% | ≤5% | median input | median wall |
+|---|---|---|---|---|---|---|---|
+| `codex` | 32/110 | 29.1% (21–39) | 36 | 44 | 50 | 129K | 29 s |
+| `codex+anytime` | 26/110 | 23.6% (16–33) | 30 | 34 | 45 | 119K | 27 s |
+| `adapt` | 34/110 | 30.9% (22–40) | 38 | 44 | 53 | 151K | n/a |
+| `adapt+anytime` | 31/110 | 28.2% (20–38) | 34 | 41 | 49 | 147K | n/a |
+| **`compass` v4.1** | **41/110** | **37.3% (28–47)** | **45** | **57** | **65** | 330K | 75 s |
+
+**Planned comparisons** (Holm over the two):
+
+| COMPASS vs | wins / losses | Δ (95% CI, bootstrap over questions) | McNemar p | Holm p |
+|---|---|---|---|---|
+| `codex+anytime` | 19 / 4 | +13.6 (+5.5 to +21.8) | 0.003 | **0.005** |
+| `codex` | 18 / 9 | +8.2 (−0.9 to +17.3) | 0.122 | 0.122 |
+
+- **COMPASS ranks first on exact match and leads at every tolerance.** The gap widens as the
+  tolerance loosens: +15 over `codex` at 5%. That fits dev's observation that many COMPASS misses
+  are near misses.
+- **The planned control comparison is significant, but partly because the control is weak here.**
+  The never-withhold sentence *lowers* Codex on OfficeQA (−5.5; 8 / 14, p = 0.29), the opposite of
+  LOCA. The strongest baseline here is `adapt` (30.9%). Against it COMPASS is +6.4 (14 / 7,
+  p = 0.19), and against `codex` +8.2 (p = 0.12); neither is significant.
+- **By number of source documents:**
+  - single-source (57): COMPASS 22, `codex` 18, `codex+anytime` 14;
+  - multi-source (53): COMPASS 19, `codex` 14, `codex+anytime` 12;
+  - the direction is the same in both.
+- **Answer format:** COMPASS left no answer untagged. `adapt` left 5 untagged; `codex+anytime` and
+  `adapt+anytime` 1 each.
+- **Gate:** 57 settle blocks and 4 withhold blocks across 110 runs.
+- **Cost:** about 2.6× `codex`'s input tokens and wall clock. ADAPT's wall clock is missing from
+  its run records (a reporting gap in our harness, not a zero).
+- **Dev vs test:** dev (23 questions) under-predicted `codex` (3/23 = 13%, test 29%) and roughly
+  matched COMPASS (5–8/23 = 22–35%, test 37%). The dev split was too small to rank methods.

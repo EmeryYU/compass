@@ -125,8 +125,9 @@ class DiskHelpers(unittest.TestCase):
 
 
 class InfraRetry(unittest.TestCase):
-    """score['infra'] from an adapter re-queues the job while attempts remain, then keeps the score."""
-    def test_flagged_run_is_retried_then_kept(self):
+    """score['infra'] from an adapter re-queues the job without using an attempt, pausing new starts,
+    and gives up (never scored) after MAX_INFRA_RETRIES outage retries."""
+    def test_flagged_run_is_retried_then_given_up(self):
         import tempfile
         from unittest import mock
         from bench.core import scheduler as S
@@ -148,13 +149,16 @@ class InfraRetry(unittest.TestCase):
                 return rd, "completed"
             with mock.patch.object(S, "launch", fake_launch), \
                     mock.patch.object(S.outcomes, "classify_run", lambda rd: "answered"):
-                sch = S.Scheduler(Path(d), "x", Fake(), Shared(), concurrency=1, max_attempts=2)
+                sch = S.Scheduler(Path(d), "x", Fake(), Shared(), concurrency=1, max_attempts=2,
+                                  usage_limit_backoff_s=0)
                 sch.enqueue([Task("complit", "t1")], ["codex"], [1])
                 sch.run(log=lambda *a: None)
                 (status, attempts, score), = sch._db().execute("SELECT status, attempts, score FROM jobs")
-            self.assertEqual((status, attempts), ("done", 2))
+            self.assertEqual(status, "gave_up")
+            self.assertEqual(attempts, 1)  # outages never used up an attempt
             self.assertIn("infra", json.loads(score))
-            self.assertTrue((Path(d) / "jobs" / "t1" / "codex-s1" / "attempt1").exists())
+            folders = sorted(p.name for p in (Path(d) / "jobs" / "t1" / "codex-s1").iterdir())
+            self.assertEqual(len(folders), S.MAX_INFRA_RETRIES + 1)  # every flagged attempt kept
 
 
 class SnapshotMethod(unittest.TestCase):

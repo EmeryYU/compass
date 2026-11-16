@@ -379,3 +379,16 @@ transport errors (29 of them on unmet items), but none caused a full-outage re-r
     against abstaining.
 - **Infrastructure rule:** a run in which every `arxiv_search` call failed is re-run (same rule
   for every method). Such re-runs and all transport errors are reported per method.
+
+**Amendment (2026-11-16 01:37 UTC, after 3 of 600 runs, no scores inspected).**
+- **What happened:** an arXiv HTTP 429 burst (01:15–01:33 UTC: 42 of 45 searches failed) flagged
+  7 runs as arXiv outages. The rule at that point used up an attempt for each, so a long outage
+  could have exhausted a job's 3 attempts and scored the outage as a failure.
+- **The scheduler now treats an adapter-flagged outage like a quota cut:**
+  - no attempt is used and new starts pause, with the same backoff (15 min, doubling up to 2 h);
+  - the job is retried up to 6 times, then marked `gave_up`, which is reported and never scored.
+- **The 7 jobs had their attempt counts restored.** All flagged runs are kept in their folders.
+- **New harness fingerprint:** `bench/core`, `codexrun` and `adapters` hash to `aed07c1512aaf593`
+  (was `b86e35c6a5e8c674`). COMPASS is unchanged (v4.1).
+- **The run was stopped and restarted** under the new rule. It was also paused by the
+  subscription quota at the time.
