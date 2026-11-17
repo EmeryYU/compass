@@ -173,6 +173,49 @@ class Rules(unittest.TestCase):
             self.assertIsNone(new)
             self.assertEqual(layer.record()["evict"]["kept_in_full"], [1, 2])
 
+    def test_block_survives_codex_dropping_the_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model = fake_model()
+            layer = CompassLayer(mode="full", login=Path(tmp) / "auth.json", task=P[0], enable={"evict", "block"},
+                                 prompts=P, model="m")
+            layer.state_dir = Path(tmp)
+            layer._base_url, layer._complete = "http://unused", model
+            self.assertIsNone(layer._transform(request(P[0]), {}))               # first turn: unchanged
+            a = layer._transform(request(P[0], P[1]), {})
+            self.assertEqual(a["input"][0]["role"], "developer")                 # Codex's own instructions stay first
+            blk = a["input"][1]
+            self.assertEqual(blk["role"], "developer")
+            text = blk["content"][0]["text"]
+            self.assertIn(standing._norm(NOTE), text)
+            self.assertIn("$.requests.r1", text)
+            self.assertNotIn("$.requests.r2", text)                              # the current request is not listed
+            self.assertNotIn(NOTE, evict.message_text(a["input"][2]))            # the pointer itself is one short line
+            self.assertLess(len(evict.message_text(a["input"][2])), 300)
+            b = layer._transform(request(P[0], P[1]), {})
+            self.assertEqual(a["input"][:3], b["input"][:3])                     # same in every request of a turn
+            # turn 3, after Codex dropped requests 1 and 2 from its own history at a compaction
+            c = layer._transform(request(P[2]), {})
+            text = c["input"][1]["content"][0]["text"]
+            self.assertIn(standing._norm(NOTE), text)
+            self.assertIn("$.requests.r1", text)
+            self.assertIn("$.requests.r2", text)
+            self.assertEqual(evict.message_text(c["input"][2]), P[2])
+            # a request with no user request in it (Codex kept only a summary) still gets the block
+            d = layer._transform({"model": "m", "input": [user("summary of the work so far")]}, {})
+            self.assertIn(standing._norm(NOTE), d["input"][0]["content"][0]["text"])
+            self.assertEqual(len(model.calls), 2)
+            rec = layer.record()["evict"]
+            self.assertEqual(rec["requests_with_block"], 4)
+            self.assertEqual(Store(Path(tmp)).ref("$.requests.r2", "text"), P[1])
+
+    def test_block_leaves_a_request_whose_call_failed_in_full(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            layer = CompassLayer(mode="full", login=Path(tmp) / "auth.json", task=P[0], enable={"evict", "block"},
+                                 prompts=P, model="m")
+            layer.state_dir = Path(tmp)
+            layer._base_url, layer._complete = "http://unused", fake_model(fail=99)
+            self.assertIsNone(layer._transform(request(P[0], P[1]), {}))
+
     def test_rules_need_evict(self):
         with self.assertRaises(AssertionError):
             CompassLayer(mode="full", login=Path("x"), task=P[0], enable={"rules"}, prompts=P)

@@ -46,9 +46,10 @@ class CompassLayer(Layer):
                  task: str | None = None, model: str | None = None, enable: set[str] | None = None,
                  prompts: list[str] | None = None):
         assert mode in ("passthrough", "base", "full")
-        unknown = set(enable or ()) - {"evict", "rules"}
+        unknown = set(enable or ()) - {"evict", "rules", "block"}
         assert not unknown, f"unknown --enable component(s): {sorted(unknown)}"
-        assert "rules" not in (enable or ()) or "evict" in enable, "--enable rules needs evict"
+        assert not ({"rules", "block"} & set(enable or ())) or "evict" in enable, "--enable rules/block needs evict"
+        assert not {"rules", "block"} <= set(enable or ()), "--enable takes rules or block, not both"
         self.enable = set(enable or ()) if mode != "passthrough" else set()
         self.prompts = list(prompts or ([task] if task else []))
         self._evict_lock = threading.Lock()
@@ -57,6 +58,8 @@ class CompassLayer(Layer):
         self._rules: dict[int, list[str]] = {}      # request index -> standing rules kept in its pointer
         self._rules_log: list[dict] = []
         self._rules_failed: dict[int, int] = {}     # request index -> failed extraction calls
+        self._current = 0                           # index of the latest request seen in a model request
+        self._block_requests = 0
         self._base_url: str | None = None
         self._complete = None                       # tests replace the model call
         self.mode = mode
@@ -153,7 +156,9 @@ class CompassLayer(Layer):
                               "rules_calls": self._rules_log,
                               "kept_in_full": [k + 1 for k, n in sorted(self._rules_failed.items())
                                                if k not in self._rules]}
-                             if "rules" in self.enable else {})} if "evict" in self.enable else None,
+                             if self._wants_rules else {}),
+                          **({"requests_with_block": self._block_requests} if "block" in self.enable else {})}
+                if "evict" in self.enable else None,
                 "proxy_usage": p.usage_total if p else None, "last_quota": p.last_quota if p else None,
                 "design": None if d is None else {
                     "ok": d.get("ok"), "latency_s": d.get("latency_s"), "usage": d.get("usage"),
@@ -161,25 +166,38 @@ class CompassLayer(Layer):
                     "requirements": len((d.get("design") or {}).get("requirements") or [])}}
 
     # -- context hook on every model request ------------------------------------------------
+    @property
+    def _wants_rules(self) -> bool:
+        return bool({"rules", "block"} & self.enable)
+
     def _transform(self, req: dict, ctx: dict) -> dict | None:
         """Base mode leaves requests unchanged; components that rewrite the working context attach
         here. `evict`: earlier requests of the run are replaced by a pointer to their stored text.
-        `rules`: the pointer keeps the sentences of the request that stay in force."""
+        `rules`: the pointer keeps the sentences of the request that stay in force. `block`: those
+        sentences and the list of earlier requests go into one block in every model request, so
+        they do not depend on Codex still sending the evicted message."""
         if "evict" not in self.enable or not self.state_dir:
             return None
         from . import evict
         found, current = evict.locate(req, self.prompts)
-        old = sorted({k for _, k in found if k < current})
-        if not old:
-            return None
         with self._evict_lock:
+            if "block" in self.enable:
+                if not isinstance(req.get("input"), list):
+                    return None
+                # Codex may have dropped every earlier request from its history; the turn is still known
+                current = self._current = max(self._current, current or 0)
+                old = list(range(current))
+            else:
+                old = sorted({k for _, k in found if k < current}) if found else []
+            if not old:
+                return None
             fresh = [k for k in old if k not in self._evicted]
             if fresh:                 # store the text before the first request that no longer carries it
                 from compass.store.store import Store
-                if "rules" in self.enable:
+                if self._wants_rules:
                     for k in fresh:
                         self._extract_rules(k)
-                done = [k for k in fresh if "rules" not in self.enable or k in self._rules]
+                done = [k for k in fresh if not self._wants_rules or k in self._rules]
                 if done:
                     store = Store(self.state_dir)
                     for k in done:
@@ -187,7 +205,14 @@ class CompassLayer(Layer):
                     store.db.close()
                     self._evicted.update(done)
             keep = {k for k in old if k not in self._evicted}
-            new_req, _ = evict.evict(req, self.prompts, self._rules, keep)
+            if "block" in self.enable:
+                new_req, _ = evict.evict(req, self.prompts, None, keep, short=True)
+                text = evict.block(self.prompts, current, self._rules, keep)
+                if text:
+                    new_req = evict.insert_block(new_req or req, text)
+                    self._block_requests += 1
+            else:
+                new_req, _ = evict.evict(req, self.prompts, self._rules, keep)
             if new_req is not None:
                 self._evict_requests += 1
         return new_req
