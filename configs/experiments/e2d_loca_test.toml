@@ -1,0 +1,20 @@
+# E2d on LOCA, part 1: COMPASS v4.1 (compass/ 4f589d1862b8e8d0, the version frozen for the CompLit and
+# OfficeQA test runs) on E2's 78 test environments (8K/256K, states 0-2), as clones of E2's cached
+# builds (_env_cache symlinked to e2_loca's). `codex` and `codex+anytime` run again on the same day,
+# because some LOCA tasks depend on the agent's date. Plan: E2_REPORT.md, "E2d".
+name = "e2d_loca_test"
+benchmark = "loca"
+methods = ["codex", "codex+anytime", "compass"]
+seeds = [1]
+concurrency = 4
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

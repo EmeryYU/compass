@@ -262,3 +262,180 @@ officeqa_dev's.
   its run records (a reporting gap in our harness, not a zero).
 - **Dev vs test:** dev (23 questions) under-predicted `codex` (3/23 = 13%, test 29%) and roughly
   matched COMPASS (5–8/23 = 22–35%, test 37%). The dev split was too small to rank methods.
+
+### Control 1 (E3) on the test runs
+
+*Added 2026-11-17 01:00 UTC, from §6's runs (no new runs).* COMPASS_PLAN.md §4.5 sets the
+criterion: COMPASS must beat `adapt+anytime` on **both** answer rate and precision. An answer
+counts as given when it is tagged and is not a non-answer such as "unavailable" (the stop gate's
+`non_answer` test). Precision is exact matches among the answers given.
+
+| Method | answered | precision when answered | exact |
+|---|---|---|---|
+| `codex` | 100/110 (90.9%) | 32.0% | 32 |
+| `codex+anytime` | 100/110 (90.9%) | 26.0% | 26 |
+| `adapt` | 94/110 (85.5%) | 36.2% | 34 |
+| `adapt+anytime` | 101/110 (91.8%) | 30.7% | 31 |
+| **`compass`** | **110/110 (100%)** | **37.3%** | **41** |
+
+- **Control 1 is met on OfficeQA.** COMPASS answered every question; `adapt+anytime` withheld 9.
+  The paired difference in answer rate is 9 / 0 (McNemar p = 0.004).
+- COMPASS was also more precise: 37.3% against 30.7%. That difference is descriptive only.
+- **The forced-answer sentence did not make the baselines answer more.** `codex+anytime`
+  answered as often as `codex` (100 each) and was less precise.
+
+## 7. E4 and E5 on the test split (pre-registered)
+
+*Plan recorded 2026-11-17 00:35 UTC, before either run started. Results are added below it.*
+
+Both runs use the 110 test questions and the same settings as §6. COMPASS is v4.1 (compass/
+`4f589d1862b8e8d0`, recomputed before launch); the harness is as in git commit 645969d. The
+seed number only labels a repeat; it does not change the question or the prompt.
+
+**E5: equal budget** (`configs/experiments/officeqa_e5.toml`).
+- **Runs:** two more `codex` runs per question (seeds 2 and 3). With §6's seed-1 run, each
+  question has three Codex answers, at about 3× Codex's cost. On test, COMPASS used about 2.6×
+  Codex's input tokens, so three runs give Codex slightly more budget than COMPASS had.
+- **Vote rule** (fixed before the run, `bench/analysis/vote_report.py`):
+  - two answers agree if the official scorer at tolerance 0 accepts each one with the other as
+    the gold answer;
+  - a run without a `<FINAL_ANSWER>` tag does not vote;
+  - the largest group of agreeing answers wins; a tie, including three different answers, goes
+    to the group with the lowest seed;
+  - if no run is tagged, the question counts as wrong.
+- **Planned comparison** (one test, exact McNemar over 110 questions): `compass` (§6's run) vs
+  `codex` majority of 3.
+- **Secondary:**
+  - each Codex seed alone (run-to-run spread);
+  - "any of 3 correct", an oracle upper bound that is not a fair comparison;
+  - the tolerance levels;
+  - cost: the three Codex runs' total input tokens against COMPASS's one run.
+
+**E4: ablations** (`configs/experiments/officeqa_e4.toml`).
+- **Runs:** three methods, one run per question each, interleaved, at the same time:
+  - `compass`: full v4.1, a second run per question (seed 2);
+  - `compass-nostopgate`: the stop hook logs but never blocks;
+  - `compass-noautodesign`: no design call, so no requirements or coverage tables. The stop gate
+    still runs. On OfficeQA abstention is not allowed with or without the design.
+- **Planned comparisons** (exact McNemar over 110 questions, Holm over the two):
+  1. `compass` (seed 2) vs `compass-nostopgate`;
+  2. `compass` (seed 2) vs `compass-noautodesign`.
+- **Secondary:**
+  - `compass` seed 1 (§6) vs seed 2 (retest);
+  - each ablation against §6's baselines;
+  - gate blocks and cost.
+- **Expectation:** small effects. On test the gate blocked 61 times in 110 runs (57 settle, 4
+  withhold), and the median design had one requirement. A difference of a few points will not be
+  significant at 110 questions, so effect sizes are the main result.
+
+**Note during the run (2026-11-17 02:00 UTC).**
+- **What happened:** 13 runs failed at Codex CLI start-up with "timed out waiting for cloud config
+  bundle after 20s". No model request was made. They are 12 E5 `codex` runs (01:41–01:42 UTC) and
+  1 E4 `compass` run (01:02 UTC).
+- **Why the harness scored them:** its start-up check knows only MCP-server failures, so it scored
+  these runs as wrong. The standing rule scores each job on its first attempt that made a model
+  request, so they are re-run.
+- **How:** they keep their folders and go back to pending without using an attempt. E5's 12 were
+  re-queued at once. E4's one will be re-queued after E4's scheduler finishes.
+- **Earlier experiments are not affected.** No scored run in any earlier experiment has this error.
+- **What I had seen:** only the E5 log's closing per-stratum line. No comparison had been computed.
+
+### E5 results (equal budget)
+
+*Added 2026-11-17 02:10 UTC.*
+- **Run:** 00:45–01:56 UTC. All 220 runs were scored: 208 on their first attempt, and the 12
+  start-up failures (note above) on their re-run.
+- **Analysis:** `python3 -m bench.analysis.vote_report --vote codex --exps results/officeqa_test
+  results/officeqa_e5 --against compass --against-exp results/officeqa_test`; summary in
+  `results/officeqa_e5_summary.json`.
+
+| Run | exact | ≤0.1% | ≤1% | ≤5% | median input per question |
+|---|---|---|---|---|---|
+| `codex` seed 1 (§6) | 32 | 36 | 44 | 50 | 129K |
+| `codex` seed 2 | 27 | 30 | 36 | 47 | 144K |
+| `codex` seed 3 | 28 | 31 | 39 | 51 | 147K |
+| **`codex` majority of 3** | **35** | 38 | 46 | 52 | 458K (three runs) |
+| `codex` any of 3 (oracle, not a fair comparison) | 48 | 52 | 61 | 70 | — |
+| `compass` (§6, one run) | **41** | 45 | 57 | 65 | 330K |
+
+**Planned comparison:** `compass` vs `codex` majority of 3: 14 / 8, Δ = +5.5 points (−2.7 to
++13.6), McNemar p = 0.29. **Not significant.**
+
+- **At equal or larger budget, Codex closes about half of the gap.**
+  - The three Codex runs used 1.2× COMPASS's input tokens in total (53.5M vs 44.0M; median per
+    question 1.4×) and about the same wall clock (208 vs 194 minutes summed).
+  - The vote raised Codex from 32 to 35. COMPASS's lead over Codex fell from +8.2 to +5.5 points.
+- **Seed 1 was Codex's best run.** Seeds 2 and 3 solved 27 and 28, so one Codex run averages
+  29.0 (26.4%). §6's comparison against seed 1 therefore did not flatter COMPASS.
+- **Voting helps little because Codex's answers rarely agree.**
+  - In 64 of 110 questions no two answers matched, so the vote fell back to seed 1 by the tie
+    rule. All three agreed on only 16.
+  - The gap between the vote (35) and "any of 3" (48) shows that Codex often reaches the right
+    number in some run but has no way to tell which run.
+- **COMPASS still leads at every tolerance.** At 1% the lead is 57 vs 46, at 5% 65 vs 52.
+- **Caveat:** seeds 2 and 3 ran a day after seed 1 and COMPASS. OfficeQA's data do not depend on
+  the date, but service drift cannot be ruled out.
+
+### E4 results (ablations)
+
+*Added 2026-11-17 07:30 UTC.*
+- **Completion:** all 330 jobs were scored, and every run completed. The one start-up failure
+  (UID0246 `compass`) was re-run as planned and is scored on the re-run. No other scored run
+  has the start-up error.
+- **Analysis:** `python3 -m bench.analysis.paired_report results/officeqa_e4 --planned
+  compass:compass-nostopgate,compass:compass-noautodesign --tolerances`. The summary is in
+  `results/officeqa_e4_summary.json`.
+
+| Method | exact | accuracy (95% CI) | ≤0.1% | ≤1% | ≤5% | median input | median wall |
+|---|---|---|---|---|---|---|---|
+| `compass` seed 1 (§6) | 41/110 | 37.3% (28–47) | 45 | 57 | 65 | 330K | 75 s |
+| **`compass` seed 2** | **38/110** | 34.5% (26–44) | 44 | 50 | 58 | 344K | 64 s |
+| `compass-nostopgate` | 33/110 | 30.0% (22–39) | 33 | 43 | 54 | 207K | 46 s |
+| `compass-noautodesign` | 32/110 | 29.1% (21–39) | 34 | 44 | 55 | 175K | 36 s |
+| `codex` (§6, for reference) | 32/110 | 29.1% (21–39) | 36 | 44 | 50 | 129K | 29 s |
+
+**Planned comparisons** (Holm over the two):
+
+| `compass` seed 2 vs | wins / losses | Δ (95% CI, bootstrap over questions) | McNemar p | Holm p |
+|---|---|---|---|---|
+| `compass-nostopgate` | 9 / 4 | +4.5 (−1.8 to +10.9) | 0.267 | 0.476 |
+| `compass-noautodesign` | 12 / 6 | +5.5 (−1.8 to +12.7) | 0.238 | 0.476 |
+
+- **Neither planned comparison is significant, as the plan expected.**
+  - Each component is worth about 5 points. Removing either one brings COMPASS down to Codex's
+    level: 33 and 32, against 32 for `codex`.
+  - Against §6's seed-1 run the gaps are larger: +7.3 over the no-gate ablation (14 / 6,
+    p = 0.12) and +8.2 over the no-design ablation (19 / 10, p = 0.14).
+- **The gate's effect can also be read off directly, and it agrees with the ablation.**
+  - Seed 2: the gate blocked at least once in 65 of 110 runs (62 settle and 15 withhold blocks).
+  - Comparing the answer at the first block with the final answer: 5 went from wrong to right
+    and none from right to wrong. 24 runs changed their answer after the block; 41 kept it.
+  - Seed 1 (§6): 57 runs had a block; 7 went from wrong to right and none from right to wrong.
+  - So across both runs, the blocks fixed 12 answers and broke none. Seed 2's net +5 equals the
+    ablation's 9 − 4.
+- **Without the design call, the gate checks only for withheld answers.** There are no
+  requirements, so the settle check never fires. This ablation therefore removes the design and
+  the settle blocks together. It made 10 withhold blocks, and 1 answer went from wrong to right.
+- **Retest:** seed 2 solved 38 and seed 1 solved 41 (9 / 12, p = 0.66).
+  - 29 questions were solved by both runs, and 50 by at least one.
+  - The 3-point gap between two runs of the same method is about as large as each component's
+    effect. One run per arm cannot separate them.
+- **Against §6's baselines, seed 2 points the same way, by smaller margins:**
+
+  | Baseline | Δ | wins / losses | p |
+  |---|---|---|---|
+  | `codex+anytime` | +10.9 | 19 / 7 | 0.029 |
+  | `adapt+anytime` | +6.4 | 15 / 8 | 0.21 |
+  | `codex` | +5.5 | 15 / 9 | 0.31 |
+  | `adapt` | +3.6 | 15 / 11 | 0.56 |
+
+  Both ablations are within 2 points of `codex`, `adapt` and `adapt+anytime`. They lead
+  `codex+anytime` by 5.5 and 6.4 points, not significantly.
+- **Tolerance:** full COMPASS leads both ablations at every level. The gap is widest at 0.1%:
+  44 against 33 and 34.
+- **Cost:** the two components account for most of COMPASS's extra tokens.
+  - Median input per run: 344K with both components, 207K without the gate, 175K without the
+    design, and 129K for `codex`.
+  - Total input: 45.6M, 31.6M and 24.5M, against 18.1M for `codex`.
+  - So the gate costs about 1.4× the tokens for its +4.5 points. The design call, with the
+    settle checks that depend on it, costs about 1.9× for +5.5.

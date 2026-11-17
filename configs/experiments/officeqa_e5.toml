@@ -1,0 +1,17 @@
+# E5 on OfficeQA Pro (equal budget): two more `codex` runs per test question (seeds 2 and 3; the
+# seed only labels the repeat). With officeqa_test's seed-1 run, each question has three Codex
+# answers, combined by majority vote, at about 3x Codex's cost (COMPASS used about 2.6x).
+# Plan: OFFICEQA_SETUP.md §7.
+name = "officeqa_e5"
+benchmark = "officeqa"
+methods = ["codex"]
+seeds = [2, 3]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "test"
+wall_clock_s = 3600

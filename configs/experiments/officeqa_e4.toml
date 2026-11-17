@@ -1,0 +1,16 @@
+# E4 on OfficeQA Pro (ablations of COMPASS v4.1, compass/ 4f589d1862b8e8d0): full COMPASS again
+# (a second run per question, run alongside the ablations), without the stop gate, and without the
+# design call. Seed 2 only labels the repeat. Plan: OFFICEQA_SETUP.md §7.
+name = "officeqa_e4"
+benchmark = "officeqa"
+methods = ["compass", "compass-nostopgate", "compass-noautodesign"]
+seeds = [2]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "test"
+wall_clock_s = 3600

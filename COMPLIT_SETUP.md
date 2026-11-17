@@ -484,3 +484,13 @@ The CI is Clopper–Pearson over the 120 items.
 - One seed, 120 items. Dev informed three COMPASS versions, and its per-setting pattern did not
   carry over to test.
 - ADAPT's wall clock is missing from its run records (a harness reporting gap, as on OfficeQA).
+
+**Control 1 (E3)** *(added 2026-11-17 01:00 UTC, from these runs).*
+- The criterion: COMPASS must beat `adapt+anytime` on both answer rate and precision.
+- **On standard items** (an answer exists), COMPASS answered less often (66.7% vs 81.7%) but more
+  precisely (77.5% vs 55.1%). So the literal criterion is **not met**.
+- **The criterion was written for tasks where every withheld answer is a failure** (FQ, WANDR).
+  CompLit scores abstention, and the relevant measure there is accuracy over both settings. On
+  that measure, COMPASS leads `adapt+anytime` by +15.0 points (28 / 10, p = 0.005).
+- **COMPASS's cost on CompLit is over-abstaining on answerable items:** 30% abstained against
+  18.3% for `adapt+anytime`.

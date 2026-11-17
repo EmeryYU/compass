@@ -14,6 +14,17 @@ these results.
 > (75.0%), first of six methods. Against Codex +23.1 points (Holm p = 0.013); against
 > `codex+anytime` +13.5 (Holm p = 0.185) and against v3 without the design call +9.6 (p = 0.30),
 > neither significant. About 3× the tokens. See [E2c](#e2c-compass-v3-on-fresh-environments).
+>
+> **Update (E2d, 2026-11-17):** COMPASS v4.1, the version frozen for the paper, on all 130
+> environments, with same-day baselines:
+> - 87/130 (66.9%), against 72/130 for `codex+anytime` (+11.5, Holm p = 0.014) and 68/130 for
+>   `codex` (+14.6, Holm p = 0.004). Both are significant after correction.
+> - It costs about 3.2× the tokens. The gain is at 16K–256K; at 8K v4.1 is level.
+> - Caveats: on the test environments v4.1 is below v2 (50 vs 57/78), and `codex+anytime` ran
+>   lower than on earlier days. One date-dependent task, WoocommerceNewWelcome, can no longer be
+>   solved by any method.
+>
+> See [E2d](#e2d-results).
 
 **Bottom line.**
 
@@ -498,3 +509,140 @@ That is about 2.2× `codex+anytime`'s input at 8K and 2.9× at 256K.
   - Without the design call, the gate made 9 withhold blocks, 8 of them in runs that failed.
 - **Cost (median input tokens, 16K / 128K):** v3 747K / 1,044K against 261K / 344K for
   `codex+anytime`, about 2.9× and 3.0×. The equal-budget comparison (E5) is still open.
+
+## E2d: COMPASS v4.1 on LOCA, with same-day baselines
+
+*Plan recorded 2026-11-17 00:35 UTC, before the run started. Results are added below it.*
+
+- **Why:** the CompLit and OfficeQA test runs used v4.1 (compass/ `4f589d1862b8e8d0`). On LOCA,
+  v4.1 has run only on dev (round 8: 37/52, the same as v3 run alongside it). The paper needs
+  one frozen version on every benchmark.
+- **Data:** 130 environments, all clones of cached builds, so they are identical to the earlier
+  runs:
+  - `e2d_loca_test`: E2's 78 test environments (8K/256K, states 0–2);
+  - `e2d_loca_fresh`: E2c's 52 environments (16K/128K, states 1–2).
+- **Methods:** `codex`, `codex+anytime` and `compass` (v4.1). One run each, interleaved per
+  environment, with the same settings as E2–E2c. The two parts run at the same time (concurrency
+  4 and 3), alongside the OfficeQA E4/E5 runs.
+- **Why the baselines run again:** some LOCA tasks depend on the agent's date. For example,
+  WoocommerceNewWelcome selects customers by a recent-days window, and the agent sees the real
+  date. The earlier baselines ran on 2026-11-13/14 (E1) and 2026-11-14/15 (E2c, Pacific); this run
+  is on 2026-11-16 (Pacific). Running the baselines alongside v4.1 keeps the date, and any
+  service drift, out of the planned comparisons.
+- **Code:**
+  - compass/ `4f589d1862b8e8d0`, recomputed before launch;
+  - harness as in git commit 645969d, unchanged since the CompLit and OfficeQA test runs.
+- **Planned comparisons** (all 130 environments, exact McNemar, Holm over these two; Δ with a
+  cluster bootstrap over task classes, as in E2b/E2c):
+  1. v4.1 vs same-day `codex+anytime`;
+  2. v4.1 vs same-day `codex`.
+
+  Everything else is secondary:
+  - each part and each scale separately;
+  - v4.1 against v2 (E2b) and E2's COMPASS on the test environments, and against v3 and
+    `compass-noautodesign` (E2c) on the fresh ones. These pairs differ in date as well as code;
+  - today's baselines against their earlier runs on the same environments (retest);
+  - gate blocks, design statistics and cost.
+- **How test-clean it is:**
+  - v4.1 has never run on these environments.
+  - But both sets have scored earlier COMPASS versions (E2, E2b, E2c), and I had read those
+    results before designing v4 and v4.1.
+  - v4/v4.1's changes target tasks whose only deliverable is the final reply (the abstention flag
+    and the commit and verify checks). Few LOCA tasks are like that, so on LOCA v4.1 should behave
+    much like v3.
+- **Before launch (00:45 UTC):** iCloud had offloaded both environment caches. They were read back
+  in full. Their 73 empty `.lock` files could not be opened ("Operation timed out"), so they
+  were replaced with new empty files. This is the likely cause of E2b's six `TimeoutError(60)`
+  first attempts.
+- **Expectation:** about v3's level: 75% on the fresh set and around v2's 73% on the test set.
+  Against `codex+anytime`, E2b/E2c showed about +10 to +14 points. Even at 130 pairs that may
+  not reach significance after correction.
+
+### E2d results
+
+*Added 2026-11-17 06:50 UTC.* The run took 00:45–06:46 UTC.
+
+- **All 390 jobs were scored.** One `codex` run hit the 60-minute limit and counts as a failure.
+  There were no startup failures and no scorer errors.
+
+| Method | 8K | 16K | 128K | 256K | All | 95% CI |
+|---|---|---|---|---|---|---|
+| `codex` | 26/39 | 18/26 | 9/26 | 15/39 | 68/130 = 52.3% | 43–61% |
+| `codex+anytime` | **29/39** | 16/26 | 11/26 | 16/39 | 72/130 = 55.4% | 46–64% |
+| **`compass` v4.1** | 28/39 | **21/26** | **16/26** | **22/39** | **87/130 = 66.9%** | 58–75% |
+
+By part, v4.1 solved 50/78 (64.1%) on the test environments and 37/52 (71.2%) on the fresh ones.
+
+**Planned comparisons** (130 pairs; Holm over the two):
+
+| v4.1 vs | v4.1 wins / losses | Δ (95% CI, cluster bootstrap) | McNemar p | Holm p |
+|---|---|---|---|---|
+| `codex+anytime` | 24 / 9 | +11.5 (+1.5 to +21.3) | 0.014 | **0.014** |
+| `codex` | 27 / 8 | +14.6 (+4.6 to +24.8) | 0.002 | **0.004** |
+
+- **Both planned comparisons are significant after correction.**
+  - This is the first LOCA run where COMPASS beats the best-effort control after correction.
+    Before, E2b gave +10.3 (raw p = 0.057) and E2c gave +13.5 (Holm p = 0.185).
+  - The plan expected a gain of this size, but warned it might not reach significance even at
+    130 pairs. It did.
+- **The gain is at 16K and above. At 8K, v4.1 is level with the baselines.**
+
+  | Scale | vs `codex+anytime` (wins / losses) | vs `codex` (wins / losses) |
+  |---|---|---|
+  | 8K | 5 / 6 | 6 / 4 |
+  | 16K | 7 / 2 | 5 / 2 |
+  | 128K | 6 / 1 | 8 / 1 (p = 0.039) |
+  | 256K | 6 / 0 (p = 0.031) | 8 / 1 (p = 0.039) |
+
+- **By part, almost all of the gain is on the fresh environments.**
+  - Fresh: +19.2 against both baselines (13 / 3 each, p = 0.021).
+  - Test: +6.4 against `codex+anytime` (11 / 6, p = 0.33) and +11.5 against `codex` (14 / 5,
+    p = 0.064).
+- **On the test environments v4.1 came in below expectation.**
+  - It solved 50/78, against the expected level of about v2's 57/78. Against v2 it has 4 wins
+    and 11 losses (−9.0, p = 0.12): 8K went from 33 to 28 and 256K from 24 to 22.
+  - Three of v2's 11 wins are on WoocommerceNewWelcome, which no method can solve on the current
+    date (see the next point). Without it, v2 leads 8 / 4.
+  - The other losses are on ABTesting 8K (v2 2/3, v4.1 0/3, `codex+anytime` 3/3 today),
+    ApplyPhDEmail (3 against 1) and CanvasArrangeExam (2 against 1).
+  - On the fresh environments v4.1 is close to v3: 3 wins and 5 losses (37 vs 39, p = 0.73).
+    Against v3 without the design call it is +5.8 (12 / 9).
+  - So on LOCA, v4.1 performs about like v3 and somewhat below v2. That is consistent with v4's
+    changes targeting reply-only tasks. These pairs differ in date as well as code.
+- **WoocommerceNewWelcome became unsolvable between the end of E2c (11-15 07:25 UTC) and P3 dev
+  round 8 (11-15 23:12 UTC).**
+  - Before that, it was solved in 23 of 66 runs across E1, E2, E2b and E2c, and every method
+    family solved some. Since then it has been solved in 0 of 38 runs: P3 dev round 8 and all
+    30 E2d runs.
+  - The task selects customers by a recent-days window, and the agent sees the real date.
+  - Running the baselines on the same day keeps this out of the planned comparisons, since every
+    method solved 0 of its 10 environments. But it lowers every method's accuracy by up to
+    10/130 (7.7 points) relative to runs from earlier dates, and it distorts any comparison
+    across dates.
+- **Baseline retest (earlier run → today, same environments):**
+
+  | Method | Test (E1 → today) | Fresh (E2c → today) | Both parts (gains / losses) |
+  |---|---|---|---|
+  | `codex` | 38 → 41 | 27 → 27 | 20 / 17 (p = 0.74) |
+  | `codex+anytime` | 49 → 45 | 32 → 27 | 6 / 15 (p = 0.078) |
+
+  - `codex` was steady.
+  - `codex+anytime` dropped on both parts. Two of its losses are WoocommerceNewWelcome (on the
+    test part). Neither part's drop is significant on its own (p = 0.39 and 0.18).
+  - **So part of v4.1's margin over `codex+anytime` comes from `codex+anytime`'s weaker day.**
+    Against the earlier `codex+anytime` runs, v4.1 would lead by +1.3 on test (9 / 8) and +9.6
+    on fresh (10 / 5).
+  - The same-day comparison is the one pre-registered, and the only one free of the date effect
+    above, so it stands as the result. But the +11.5 is probably on the high side of what v4.1
+    adds over the control on LOCA.
+- **Gates (v4.1):**
+  - 29 settle blocks, one per run: 19 of those runs ended solved and 10 failed.
+  - 5 withhold blocks in 4 runs: 3 failed and 1 solved.
+- **Withheld final messages** (harness detector): `compass` 5/130 (3.8%), against 30.0% for
+  `codex` and 23.1% for `codex+anytime`.
+- **Cost:**
+  - Median input tokens per run: 849K for v4.1, 264K for `codex+anytime` and 254K for `codex`.
+    That is 3.2× the control (3.1× in total tokens: 117.7M vs 38.4M).
+  - By scale against `codex+anytime`: 8K 3.1×, 16K 3.4×, 128K 3.4×, 256K 2.8×.
+  - Median wall clock: 190–327 s, against 60–101 s for `codex+anytime`.
+  - There is no equal-budget comparison on LOCA. E5 ran on OfficeQA only.
