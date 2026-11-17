@@ -15,10 +15,20 @@ function of the message, so the request prefix stays stable for the provider's p
 
 Runs with a single request are unchanged (nothing is ever older than the current request).
 
-With `--enable evict,rules` the pointer also keeps the sentences of the request that stay in
-force for the rest of the session (compass/runner/standing.py). Without it the whole request
-leaves, including such rules: on sec15 and data13 that took the execution-environment note out
-of the window and the agent stopped working in the task container.
+Without more, the whole request leaves, including the rules in it that stay in force: on sec15
+and data13 that took the execution-environment note out of the window and the agent stopped
+working in the task container.
+
+`--enable evict,rules` (2026-11-17, first version): the pointer keeps those sentences
+(compass/runner/standing.py). That holds only while Codex still sends the message. Codex keeps
+about 20K tokens of user messages through a compaction, counted on its own copy of the history,
+which has the requests in full; on data13 it dropped request 1 in turn 6, the pointer and its
+rules went with it, and the agent left the container in turn 10.
+
+`--enable evict,block`: the rules do not ride on a message Codex may drop. Every model request
+gets one block right after Codex's own instructions: the rules of all earlier requests, then one
+line per earlier request with its title and address. The block is a function of the current
+turn only, so it is the same in every model request of a turn.
 """
 from __future__ import annotations
 
@@ -72,6 +82,44 @@ def pointer(k: int, prompt: str, rules: list[str] | None = None) -> str:
     return text
 
 
+def short_pointer(k: int, prompt: str) -> str:
+    """The line that replaces request k+1 when the block (below) lists it."""
+    return (f"[compass] Request {k + 1} of this conversation (\"{title_of(prompt)}\") is from an earlier turn that "
+            f"has ended. Its text is stored at {address(k)}; see the list of earlier requests above.")
+
+
+def block(prompts: list[str], current: int, rules: dict[int, list[str]], keep=frozenset()) -> str:
+    """Standing rules and the index of the requests before `current`. Requests in `keep` are still
+    in the window in full and are not listed."""
+    gone = [k for k in range(current) if k not in keep]
+    if not gone:
+        return ""
+    L = []
+    quoted = [(k, r) for k in gone for r in rules.get(k) or []]
+    if quoted:
+        L.append("[compass] The user's instructions from earlier requests of this conversation that still apply "
+                 "to the current request and to every later one (quoted from those requests):")
+        L += [f"- {r} (request {k + 1})" for k, r in quoted]
+    L.append(("" if quoted else "[compass] ") + "Earlier requests of this conversation. Their turns have ended and "
+             "their full text was moved out of your context into the store. Read one with "
+             "mcp__compass__ref({\"address\": \"$.requests.r<N>\", \"path\": \"text\"}) only when the current "
+             "request depends on its details:")
+    L += [f"- {address(k)}: \"{title_of(prompts[k])}\" (~{max(1, len(prompts[k]) // 4)} tokens)" for k in gone]
+    return "\n".join(L)
+
+
+def insert_block(req: dict, text: str) -> dict:
+    """The request with the block as a developer message before the first user message (after Codex's
+    own instructions, which never change, so the cached prefix up to there is kept)."""
+    items = req.get("input")
+    if not text or not isinstance(items, list):
+        return req
+    at = next((i for i, it in enumerate(items)
+               if isinstance(it, dict) and it.get("type") == "message" and it.get("role") == "user"), len(items))
+    msg = {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": text}]}
+    return {**req, "input": items[:at] + [msg] + items[at:]}
+
+
 def locate(req: dict, prompts: list[str]) -> tuple[list[tuple[int, int]], int | None]:
     """-> ((position in input, prompt index) of every user message that is a request of the run,
     index of the most recent request present)."""
@@ -90,9 +138,10 @@ def locate(req: dict, prompts: list[str]) -> tuple[list[tuple[int, int]], int | 
 
 
 def evict(req: dict, prompts: list[str], rules: dict[int, list[str]] | None = None,
-          keep: frozenset[int] | set[int] = frozenset()) -> tuple[dict | None, list[int]]:
+          keep: frozenset[int] | set[int] = frozenset(), short: bool = False) -> tuple[dict | None, list[int]]:
     """-> (the rewritten request or None when nothing changes, indices of the evicted requests).
-    `rules[k]`: standing rules to keep in request k's pointer. `keep`: requests left in full."""
+    `rules[k]`: standing rules to keep in request k's pointer. `keep`: requests left in full.
+    `short`: the block lists the requests, so the pointer is one short line."""
     found, current = locate(req, prompts)
     old = [(i, k) for i, k in found if k < current and k not in keep]
     if not old:
@@ -100,6 +149,6 @@ def evict(req: dict, prompts: list[str], rules: dict[int, list[str]] | None = No
     items = req["input"]
     new_items = list(items)
     for i, k in old:
-        text = pointer(k, prompts[k], (rules or {}).get(k))
+        text = short_pointer(k, prompts[k]) if short else pointer(k, prompts[k], (rules or {}).get(k))
         new_items[i] = {**items[i], "content": [{"type": "input_text", "text": text}]}
     return {**req, "input": new_items}, sorted({k for _, k in old})
