@@ -14,6 +14,11 @@ request stays in full. Nothing else in the request is touched. The replacement i
 function of the message, so the request prefix stays stable for the provider's prompt cache.
 
 Runs with a single request are unchanged (nothing is ever older than the current request).
+
+With `--enable evict,rules` the pointer also keeps the sentences of the request that stay in
+force for the rest of the session (compass/runner/standing.py). Without it the whole request
+leaves, including such rules: on sec15 and data13 that took the execution-environment note out
+of the window and the agent stopped working in the task container.
 """
 from __future__ import annotations
 
@@ -54,19 +59,26 @@ def address(k: int) -> str:
     return f"$.requests.r{k + 1}"
 
 
-def pointer(k: int, prompt: str) -> str:
-    return (f"[compass] Request {k + 1} of this conversation, from an earlier turn that has ended: "
+def pointer(k: int, prompt: str, rules: list[str] | None = None) -> str:
+    """The line that replaces request k+1. `rules`: sentences of it that stay in force
+    (compass/runner/standing.py); they are kept in the window, in the user's own words."""
+    text = (f"[compass] Request {k + 1} of this conversation, from an earlier turn that has ended: "
             f"\"{title_of(prompt)}\". Its text (~{max(1, len(prompt) // 4)} tokens) was moved out of your context and "
             f"is stored at {address(k)}. Read it with mcp__compass__ref({{\"address\": \"{address(k)}\", "
             f"\"path\": \"text\"}}) only when the current request depends on its details.")
+    if rules:
+        text += ("\nThese instructions from it still apply to the current request and to every later one:\n"
+                 + "\n".join(f"- {r}" for r in rules))
+    return text
 
 
-def evict(req: dict, prompts: list[str]) -> tuple[dict | None, list[int]]:
-    """-> (the rewritten request or None when nothing changes, indices of the evicted requests)."""
+def locate(req: dict, prompts: list[str]) -> tuple[list[tuple[int, int]], int | None]:
+    """-> ((position in input, prompt index) of every user message that is a request of the run,
+    index of the most recent request present)."""
     items = req.get("input")
     if not isinstance(items, list) or len(prompts) < 2:
-        return None, []
-    found = []                                   # (position in input, prompt index)
+        return [], None
+    found = []
     for i, it in enumerate(items):
         text = message_text(it)
         if text is None:
@@ -74,13 +86,20 @@ def evict(req: dict, prompts: list[str]) -> tuple[dict | None, list[int]]:
         k = which_prompt(text, prompts)
         if k is not None:
             found.append((i, k))
-    if not found:
-        return None, []
-    current = max(k for _, k in found)
-    old = [(i, k) for i, k in found if k < current]
+    return found, max((k for _, k in found), default=None)
+
+
+def evict(req: dict, prompts: list[str], rules: dict[int, list[str]] | None = None,
+          keep: frozenset[int] | set[int] = frozenset()) -> tuple[dict | None, list[int]]:
+    """-> (the rewritten request or None when nothing changes, indices of the evicted requests).
+    `rules[k]`: standing rules to keep in request k's pointer. `keep`: requests left in full."""
+    found, current = locate(req, prompts)
+    old = [(i, k) for i, k in found if k < current and k not in keep]
     if not old:
         return None, []
+    items = req["input"]
     new_items = list(items)
     for i, k in old:
-        new_items[i] = {**items[i], "content": [{"type": "input_text", "text": pointer(k, prompts[k])}]}
+        text = pointer(k, prompts[k], (rules or {}).get(k))
+        new_items[i] = {**items[i], "content": [{"type": "input_text", "text": text}]}
     return {**req, "input": new_items}, sorted({k for _, k in old})
