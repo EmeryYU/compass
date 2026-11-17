@@ -46,13 +46,19 @@ class CompassLayer(Layer):
                  task: str | None = None, model: str | None = None, enable: set[str] | None = None,
                  prompts: list[str] | None = None):
         assert mode in ("passthrough", "base", "full")
-        unknown = set(enable or ()) - {"evict"}
+        unknown = set(enable or ()) - {"evict", "rules"}
         assert not unknown, f"unknown --enable component(s): {sorted(unknown)}"
+        assert "rules" not in (enable or ()) or "evict" in enable, "--enable rules needs evict"
         self.enable = set(enable or ()) if mode != "passthrough" else set()
         self.prompts = list(prompts or ([task] if task else []))
         self._evict_lock = threading.Lock()
         self._evicted: set[int] = set()
         self._evict_requests = 0
+        self._rules: dict[int, list[str]] = {}      # request index -> standing rules kept in its pointer
+        self._rules_log: list[dict] = []
+        self._rules_failed: dict[int, int] = {}     # request index -> failed extraction calls
+        self._base_url: str | None = None
+        self._complete = None                       # tests replace the model call
         self.mode = mode
         self.name = f"compass-{mode}"
         self.login = Path(login or Path.home() / ".codex" / "auth.json").expanduser()
@@ -85,7 +91,8 @@ class CompassLayer(Layer):
     def configure(self, conf: dict, *, home: Path, run_dir: Path, workspace: Path) -> None:
         self.proxy = ModelProxy(run_dir / "requests", self.login,
                                 transform=None if self.mode == "passthrough" else self._transform)
-        base_url = self.proxy.start()
+        base_url = self._base_url = self.proxy.start()
+        self.model = self.model or conf.get("model")
         conf["model_provider"] = "compass"
         conf.setdefault("model_providers", {})["compass"] = {
             "name": "compass", "base_url": base_url, "env_key": "COMPASS_PROXY_KEY", "wire_api": "responses"}
@@ -141,7 +148,12 @@ class CompassLayer(Layer):
         d = self.design
         return {"mode": self.mode, "ablate": sorted(self.ablate), "enable": sorted(self.enable),
                 "evict": {"requests_rewritten": self._evict_requests,
-                          "requests_evicted": [k + 1 for k in sorted(self._evicted)]} if "evict" in self.enable else None,
+                          "requests_evicted": [k + 1 for k in sorted(self._evicted)],
+                          **({"rules": {str(k + 1): v for k, v in sorted(self._rules.items())},
+                              "rules_calls": self._rules_log,
+                              "kept_in_full": [k + 1 for k, n in sorted(self._rules_failed.items())
+                                               if k not in self._rules]}
+                             if "rules" in self.enable else {})} if "evict" in self.enable else None,
                 "proxy_usage": p.usage_total if p else None, "last_quota": p.last_quota if p else None,
                 "design": None if d is None else {
                     "ok": d.get("ok"), "latency_s": d.get("latency_s"), "usage": d.get("usage"),
@@ -151,21 +163,48 @@ class CompassLayer(Layer):
     # -- context hook on every model request ------------------------------------------------
     def _transform(self, req: dict, ctx: dict) -> dict | None:
         """Base mode leaves requests unchanged; components that rewrite the working context attach
-        here. `evict`: earlier requests of the run are replaced by a pointer to their stored text."""
+        here. `evict`: earlier requests of the run are replaced by a pointer to their stored text.
+        `rules`: the pointer keeps the sentences of the request that stay in force."""
         if "evict" not in self.enable or not self.state_dir:
             return None
         from . import evict
-        new_req, old = evict.evict(req, self.prompts)
-        if new_req is None:
+        found, current = evict.locate(req, self.prompts)
+        old = sorted({k for _, k in found if k < current})
+        if not old:
             return None
         with self._evict_lock:
-            self._evict_requests += 1
             fresh = [k for k in old if k not in self._evicted]
             if fresh:                 # store the text before the first request that no longer carries it
                 from compass.store.store import Store
-                store = Store(self.state_dir)
-                for k in fresh:
-                    store.put_request(k + 1, self.prompts[k])
-                store.db.close()
-                self._evicted.update(fresh)
+                if "rules" in self.enable:
+                    for k in fresh:
+                        self._extract_rules(k)
+                done = [k for k in fresh if "rules" not in self.enable or k in self._rules]
+                if done:
+                    store = Store(self.state_dir)
+                    for k in done:
+                        store.put_request(k + 1, self.prompts[k], self._rules.get(k))
+                    store.db.close()
+                    self._evicted.update(done)
+            keep = {k for k in old if k not in self._evicted}
+            new_req, _ = evict.evict(req, self.prompts, self._rules, keep)
+            if new_req is not None:
+                self._evict_requests += 1
         return new_req
+
+    def _extract_rules(self, k: int) -> None:
+        """Standing rules of request k, once. A request whose call failed stays in the window in full."""
+        from . import standing
+        if k in self._rules or self._rules_failed.get(k, 0) >= standing.ATTEMPTS:
+            return
+        entry: dict = {"request": k + 1, "t": time.time()}
+        try:
+            res = standing.extract(self.prompts[k], base_url=self._base_url, model=self.model,
+                                   complete=self._complete)
+            self._rules[k] = res["rules"]
+            entry.update(ok=True, rules=len(res["rules"]), returned=res["returned"], notes=res["notes"],
+                         latency_s=res["latency_s"], usage=res["usage"])
+        except Exception as e:
+            self._rules_failed[k] = self._rules_failed.get(k, 0) + 1
+            entry.update(ok=False, error=repr(e)[:500])
+        self._rules_log.append(entry)

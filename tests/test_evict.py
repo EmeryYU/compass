@@ -10,11 +10,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from compass.runner import evict  # noqa: E402
+from compass.runner import evict, standing  # noqa: E402
 from compass.runner.layer import CompassLayer  # noqa: E402
 from compass.store.store import Store  # noqa: E402
 
-P = ["# Build the first cut\n\n" + "spec one " * 400,
+NOTE = ("Execution environment: The project is in /app in a persistent Linux container. Use the terminal MCP "
+        "bash tool for all project file reads, edits, builds and tests. Your local workspace is separate.")
+P = ["# Build the first cut\n\n" + "spec one " * 400 + "\n\n" + NOTE,
      "# Add a SQLite source\n\n" + "spec two " * 400,
      "# Add a join stage\n\n" + "spec three " * 400]
 
@@ -89,6 +91,91 @@ class Wiring(unittest.TestCase):
             layer.state_dir = Path(tmp)
             self.assertIsNone(layer._transform(request(P[0], P[1]), {}))
             self.assertIsNone(layer.record()["evict"])
+
+
+def fake_model(reply=None, fail=0):
+    """Stands in for compass.llm.complete; `reply(text) -> list of quotes`."""
+    calls = []
+
+    def complete(base_url, *, user, **kw):
+        calls.append(user)
+        if len(calls) <= fail:
+            raise TimeoutError("no reply")
+        return {"json": {"standing": (reply or (lambda t: [NOTE] if NOTE in t else []))(user)},
+                "usage": {"input_tokens": 10, "output_tokens": 5}, "latency_s": 0.1}
+    complete.calls = calls
+    return complete
+
+
+class Rules(unittest.TestCase):
+    def test_only_text_of_the_request_is_kept(self):
+        text = P[0]
+        reworded = NOTE.replace("Use the terminal MCP bash tool", "Use the terminal MCP  bash\ntool").replace(
+            "is separate", "is separated")
+        kept, notes = standing.verify([reworded, "Never push to the main branch.", NOTE[:60]], text)
+        self.assertEqual(kept, [standing._norm(NOTE)])          # the request's own wording, once
+        self.assertTrue(any("not in the request" in n for n in notes))
+
+    def test_size_limits(self):
+        text = " ".join(f"Rule number {i} applies to all work in this project." for i in range(20))
+        kept, _ = standing.verify([f"Rule number {i} applies to all work in this project." for i in range(20)], text)
+        self.assertEqual(len(kept), standing.MAX_RULES)
+
+    def test_pointer_keeps_the_rules(self):
+        new, old = evict.evict(request(P[0], P[1]), P, {0: [NOTE]})
+        text = evict.message_text(new["input"][1])
+        self.assertIn(NOTE, text)
+        self.assertIn("$.requests.r1", text)
+        self.assertLess(len(text), len(P[0]) // 3)
+        self.assertEqual(evict.evict(request(P[0], P[1]), P, {}, keep={0}), (None, []))
+
+    def layer(self, tmp, complete):
+        layer = CompassLayer(mode="full", login=Path(tmp) / "auth.json", task=P[0], enable={"evict", "rules"},
+                             prompts=P, model="m")
+        layer.state_dir = Path(tmp)
+        layer._base_url, layer._complete = "http://unused", complete
+        return layer
+
+    def test_layer_extracts_once_and_stores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model = fake_model()
+            layer = self.layer(tmp, model)
+            self.assertIsNone(layer._transform(request(P[0]), {}))
+            self.assertEqual(model.calls, [])
+            a = layer._transform(request(P[0], P[1]), {})
+            self.assertIn(NOTE, evict.message_text(a["input"][1]))
+            b = layer._transform(request(P[0], P[1], P[2]), {})
+            self.assertEqual(a["input"][1], b["input"][1])              # stable for the prompt cache
+            self.assertNotIn("still apply", evict.message_text(b["input"][2]))   # request 2 has no rules
+            self.assertEqual(len(model.calls), 2)                       # one call per evicted request
+            store = Store(Path(tmp))
+            self.assertEqual(store.ref("$.requests.r1", "standing"), [standing._norm(NOTE)])
+            self.assertEqual(store.ref("$.requests.r1", "text"), P[0])
+            rec = layer.record()["evict"]
+            self.assertEqual(rec["rules"], {"1": [standing._norm(NOTE)], "2": []})
+            self.assertEqual(rec["kept_in_full"], [])
+
+    def test_failed_call_keeps_the_request_in_full(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model = fake_model(fail=1)
+            layer = self.layer(tmp, model)
+            self.assertIsNone(layer._transform(request(P[0], P[1]), {}))    # call failed: nothing leaves
+            self.assertFalse(layer._evicted)
+            new = layer._transform(request(P[0], P[1]), {})                 # second attempt succeeds
+            self.assertIn(NOTE, evict.message_text(new["input"][1]))
+        with tempfile.TemporaryDirectory() as tmp:
+            model = fake_model(fail=99)
+            layer = self.layer(tmp, model)
+            for _ in range(4):
+                self.assertIsNone(layer._transform(request(P[0], P[1]), {}))
+            self.assertEqual(len(model.calls), standing.ATTEMPTS)           # then no more calls
+            new = layer._transform(request(P[0], P[1], P[2]), {})           # request 2 fails too: both stay
+            self.assertIsNone(new)
+            self.assertEqual(layer.record()["evict"]["kept_in_full"], [1, 2])
+
+    def test_rules_need_evict(self):
+        with self.assertRaises(AssertionError):
+            CompassLayer(mode="full", login=Path("x"), task=P[0], enable={"rules"}, prompts=P)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 COMPASS context-management layer.
 
   python3 -m compass run --model gpt-6-luna --context-window 48000 --prompt "…" --seed my_task/ \
-      --mcp-servers tools.json --wall-clock-s 3600 --runs-root runs [--mode full|base|passthrough] [--ablate X,Y] [--enable evict]
+      --mcp-servers tools.json --wall-clock-s 3600 --runs-root runs [--mode full|base|passthrough] [--ablate X,Y] [--enable evict[,rules]]
 
 All codexrun flags apply (same names as `ours run`); the run folder has the same layout.
 """
