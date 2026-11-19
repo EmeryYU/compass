@@ -558,3 +558,104 @@ The CI is Clopper–Pearson over the 120 items.
   ```bash
   python3 -m bench.analysis.complit_vote --compass results/complit_test --codex results/complit_test results/complit_e5 --k 10 --secondary-k 3,5,9 --json results/complit_e5_summary.json
   ```
+
+### E5 results
+
+*Added 2026-11-19 18:50 UTC.* The runs took 2026-11-18 20:22 to 2026-11-19 10:17 UTC, including
+the outage pauses below. The analysis command above was run as written. The summary is in
+`results/complit_e5_summary.json`.
+
+- **All 1,080 runs were scored, so every item has ten Codex runs.** Four standard runs gave no
+  parsable answer and do not vote.
+- **Re-runs under the infrastructure rule.** None used an attempt.
+  - **Network outages:** 22:51–22:52, 00:37–00:39, 04:04–04:30 and 07:55–07:56 UTC.
+    - In almost every case, `codex exec` failed at start-up ("Failed to load cloud config
+      bundle"), before any model request.
+    - In 4 cases, the connection to the model failed.
+  - 363 jobs were re-run, 443 times in all, since some failed in two outages:
+
+    | Outage (UTC) | standard | unmet |
+    |---|---|---|
+    | 22:51–22:52 | 34 | 0 |
+    | 00:37–00:39 | 35 | 0 |
+    | 04:04–04:30 | 74 | 289 |
+    | 07:55–07:56 | 6 | 5 |
+
+    - **04:04 outage:** each failed run ended within seconds, so the rest of the queue ran out by
+      04:30. The outage itself may have been shorter.
+    - **07:55 outage:** 9 runs failed, and 2 were stopped while running.
+  - **The scheduler's own arXiv rule:** 9 more runs, in which every search failed, were re-run
+    automatically.
+  - The full list is in `results/infra_requeue.log` and `results/complit_e5_guard.out`.
+  - **No 429 occurred.**
+- **Guard change, made after the 04:04 outage:**
+  - The planned guard stopped the run only on 429s, so it could not stop the 04:04 outage from
+    failing the rest of the queue.
+  - From the restart at 07:18, a second guard (`results/guarded_run2.sh`, copied to
+    `bench/core/guarded_run2.sh` after the run) stopped the experiment once two runs had failed
+    on any infrastructure error. It then requeued them and waited 10 minutes before restarting.
+  - It tripped once, at 07:56. It changes when runs start, not how they are scored.
+- **Code:**
+  - `compass/` is not used.
+  - The harness's Python files are unchanged: the fingerprint is still `24fd949878a402f5`
+    without the guard copy. A copy of that script was added to `bench/core/` at 00:49 UTC
+    (E2_REPORT.md, E2e). It is not imported by anything, but it changes the fingerprint over that
+    folder to `1d748267aac67376`.
+
+| | standard | unmet | all |
+|---|---|---|---|
+| **`compass`** (§8, one run) | **31/60** | **44/60** | **75/120 = 62.5%** |
+| `codex` seed 1 (§8) | 27 | 35 | 62 |
+| `codex` single runs, seeds 2–10: mean (range) | 26.6 (20–31) | 32.8 (30–38) | 59.3 (52–65) |
+| `codex` vote of 3 | 27 | 32 | 59 |
+| `codex` vote of 5 | 28 | 33 | 61 |
+| `codex` vote of 9 | 28 | 29 | 57 |
+| `codex` vote of 10 | 28 | 29 | 57/120 = 47.5% |
+| `codex` any of ten correct (an oracle) | 46 | 55 | 101 |
+
+**Planned comparison:** COMPASS against the Codex vote of ten.
+- COMPASS wins / losses: 28 / 10.
+- Δ +15.0 points (95% CI +5.0 to +24.2).
+- McNemar p = 0.005.
+
+**Significant.**
+
+- **At equal budget, COMPASS's lead grows.**
+  - The lead goes from +10.8 against one Codex run (§8, p = 0.053) to +15.0 against the vote of
+    ten.
+  - **Cost:** the ten runs used 96.7M input tokens, 1.03× COMPASS's 94.0M. The median per item
+    is 737K against 639K.
+  - **Other votes:** against the vote of 3, 27 / 11 (p = 0.014); of 5, 25 / 11 (p = 0.029); of 9,
+    28 / 10 (p = 0.005).
+  - **By setting:** standard 9 / 6 (p = 0.61), unmet 19 / 4 (p = 0.003). The lead is on unmet
+    items, as in §8.
+- **Voting does not help Codex on CompLit, and on unmet items it hurts.**
+  - **Standard:** the vote of ten gets 28, against a mean of 26.6 for single runs (all ten seeds).
+  - **Unmet:** the vote of ten gets 29, against a mean of 33.0 for single runs. Votes of 9 and
+    10 do worse than votes of 3 and 5 (32, 33, 29, 29).
+  - **The reason is that abstaining is Codex's minority answer.**
+    - Across the 600 unmet runs, Codex abstained in 177 (29.5%).
+    - 41 of the 60 items had at least one abstaining run, but only 13 had a majority of them.
+    - So the vote mostly names a paper. It did so in 42 unmet items, and 31 of those are wrong:
+      the winning run named a paper without noting that it misses the constraint.
+    - COMPASS's one run abstained in 39 of 60.
+  - The plan expected this effect, since Codex's main error is systematic. It came out stronger
+    than expected: the vote falls below the single-run mean.
+- **Single Codex runs vary.**
+  - Seeds 2–10 solved 52 to 65 of 120 (sd 3.9).
+  - COMPASS beats every single run, from 20 / 10 (seed 4, p = 0.099) to 31 / 8 (seed 7,
+    p < 0.001). Six of the ten are below 0.05, uncorrected.
+- **Drift check:**
+  - Seed 1 (2026-11-16) solved 62. That is inside the range of seeds 2–10 (2026-11-18) and above
+    their mean of 59.3, so there is no sign of drift.
+  - If anything, §8's Codex run was a slightly good draw, so §8's +10.8 does not owe anything to
+    a weak baseline.
+- **Oracle:** at least one Codex run was right on 101 items.
+  - COMPASS was wrong on 30 items where some Codex run was right, and right on 4 where none was.
+  - So the right answer often appears among Codex's runs, but a single run or a vote does not
+    pick it out.
+- **Compared with OfficeQA's E5** (OFFICEQA_SETUP.md §7):
+  - On OfficeQA, a majority of three Codex runs narrowed COMPASS's lead from +8.2 to +5.5
+    (p = 0.29).
+  - On CompLit, voting widened the lead. Codex's main error there is systematic, so the majority
+    repeats it.

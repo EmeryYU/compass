@@ -716,3 +716,116 @@ By part, v4.1 solved 50/78 (64.1%) on the test environments and 37/52 (71.2%) on
   python3 -m bench.analysis.e1_report results/e2d_loca_test results/e2d_loca_fresh results/e2e_loca_test results/e2e_loca_fresh --suffix e2d_loca_test=e2d --suffix e2d_loca_fresh=e2d --pair compass@e2d:compass --pair codex+anytime@e2d:compass-noepistemic --pair codex+anytime@e2d:compass-nobudget
   python3 -m bench.analysis.gate_report results/e2e_loca_test:compass results/e2e_loca_fresh:compass results/e2e_loca_test:compass-noepistemic results/e2e_loca_fresh:compass-noepistemic results/e2e_loca_test:compass-nobudget results/e2e_loca_fresh:compass-nobudget
   ```
+
+### E2e results
+
+*Added 2026-11-19 01:45 UTC.* The run took 20:22–00:38 UTC; the re-runs below took 01:07–01:31.
+The three analysis commands above were run as written. The summary is in
+`results/e2e_summary.json`.
+
+- **All 390 jobs were scored and every run completed.** No run hit the time limit and there were
+  no scorer errors.
+- **Re-runs under the infrastructure rule: 29**, none of which used an attempt. Two network
+  outages of about two minutes each (22:51–22:52 and 00:37–00:39 UTC) caused them:
+  - 24 runs failed when `codex exec` started ("Failed to load cloud config bundle"), before any
+    model request;
+  - 5 runs ended on a 502 from the model proxy (the upstream DNS lookup failed).
+  - **Test part (14):**
+    - all three arms: ApplyPhDEmail 256K s1 and s2, MachineOperating 256K s0 and s1;
+    - ApplyPhDEmail 256K s0: `compass` and `compass-noepistemic`.
+  - **Fresh part (15):**
+    - all three arms: NhlB2bAnalysis 128K s1 and s2, PayableInvoiceChecker 128K s1 and s2;
+    - ABTesting 128K s1: `compass`;
+    - CourseAssistant 128K s2 and WoocommerceStockAlert 128K s2: `compass-nobudget`.
+  - The failed folders are kept and the list is in `results/infra_requeue.log`. Most re-runs are
+    whole environments (all three arms), so the arms still ran side by side.
+  - No 429 occurred, so the guard never stopped a part.
+- **Code:**
+  - compass/ was `4f589d1862b8e8d0` throughout.
+  - The harness's Python files are unchanged. Without the guard script, the fingerprint is still
+    `c3a47db990e732b0`. A copy of that script was added to `bench/core/` at 00:49 UTC, before the
+    re-runs. It is a shell script that nothing imports, but it changes the fingerprint over that
+    folder to `f1b37f33c9b5f081`.
+
+| Method | 8K | 16K | 128K | 256K | All | 95% CI |
+|---|---|---|---|---|---|---|
+| **`compass`** (v4.1) | 27/39 | **22/26** | 15/26 | **21/39** | **85/130 = 65.4%** | 57–74% |
+| `compass-noepistemic` (C1 off) | **30/39** | 19/26 | **16/26** | 18/39 | 83/130 = 63.8% | 55–72% |
+| `compass-nobudget` (C4 off) | 29/39 | **22/26** | 14/26 | 18/39 | 83/130 = 63.8% | 55–72% |
+
+By part: test 48 / 48 / 47 of 78; fresh 37 / 35 / 36 of 52 (`compass` / `-noepistemic` /
+`-nobudget`).
+
+**Planned comparisons** (130 pairs; Holm over the two):
+
+| `compass` vs | `compass` wins / losses | Δ (95% CI, cluster bootstrap) | McNemar p | Holm p |
+|---|---|---|---|---|
+| `compass-noepistemic` (Control 2) | 15 / 13 | +1.5 (−7.5 to +10.4) | 0.851 | 1.00 |
+| `compass-nobudget` | 13 / 11 | +1.5 (−5.1 to +8.4) | 0.839 | 1.00 |
+
+- **Neither component adds a measurable gain on LOCA when the other is present.**
+  - Each ablation solves 2 fewer environments than full v4.1. But the outcomes differ on 28
+    environments (C1 off) and 24 (C4 off), so the near-tie is not a lack of differences: the
+    wins and losses cancel.
+  - **Control 2's criterion is not met:** `compass` does not beat `compass-noepistemic`.
+  - The plan expected `compass-noepistemic` to fall about 10 points. It fell 1.5. The result for
+    `compass-nobudget` was as expected: a few points at most, not significant.
+- **Scales:** without C1, `compass` is ahead at 16K (4 / 1) and 256K (5 / 2) and behind at 8K
+  (4 / 7). Without C4 the pattern is similar but smaller. No scale is significant (all p ≥ 0.375).
+  - By part: test 9 / 9 and 8 / 7; fresh 6 / 4 (p = 0.75) and 5 / 4.
+- **Retest:** today's `compass` solved 85 against E2d's 87 on the same environments (12 / 14,
+  p = 0.85). By scale: 27, 22, 15, 21 against 28, 21, 16, 22. v4.1 is stable on LOCA from one day
+  to the next.
+- **Against E2d's baselines** (secondary, different day, uncorrected):
+
+  | Arm | vs `codex+anytime` (72/130) | vs `codex` (68/130) |
+  |---|---|---|
+  | `compass` | +10.0 (85 vs 72) | +13.1 |
+  | `compass-noepistemic` | +8.5, 20 / 9, p = 0.061 | +11.5 |
+  | `compass-nobudget` | +8.5, 18 / 7, p = 0.043 | +11.5 |
+
+  - **With either component removed, COMPASS keeps most of its lead over the control.**
+  - So on LOCA the lead does not depend on C1 or on C4 alone. Two readings fit:
+    - **The base layer carries it.** Common to all three arms: the context management and the
+      plain time notices. `compass-noepistemic` also keeps the withhold check.
+    - **C1 and C4 can stand in for each other.** Both make the agent check its work before it
+      stops: C1 through the tables, C4 through the gate.
+  - These runs cannot tell the two readings apart. There is no arm with both components off.
+    The nearest one is E2's P2 base, an older version that tied `codex+anytime` (46 vs 49 of 78).
+  - The E2d caveat also applies: `codex+anytime` had a weak day in E2d (6 / 15 against its earlier
+    runs), so these margins are on the high side.
+- **Gates:**
+
+  | Arm | runs with a block (solved) | settle | withhold | notice: every cell terminal |
+  |---|---|---|---|---|
+  | `compass` | 37 (21) | 28 | 13 | 125 |
+  | `compass-noepistemic` | 11 (4) | — | 11, all on the test part | — |
+  | `compass-nobudget` | — | — | — | — |
+
+  - As designed: `compass-noepistemic` made no design call and no `mark` call. `compass-nobudget`
+    used the cells in every run (7,185 `mark` calls, against 5,698 for `compass`) and had no gate.
+- **Withheld final messages** (harness detector): `compass` 2/130, `compass-noepistemic` 8/130,
+  `compass-nobudget` 25/130. 22 of the latter's 25 are among its 47 failures.
+  - So the gate does what it is built for: with it, runs rarely end on a withheld answer. But on
+    LOCA, which scores the environment and not the message, that does not turn into more solved
+    environments.
+  - **Exploratory, not planned:** on the 25 environments where `compass-nobudget` withheld, full
+    `compass` solved 10 and `compass-nobudget` 3. On the other 105, `compass-nobudget` leads 80 to
+    75. The first split is chosen on `compass-nobudget`'s own failures, so it favors `compass` by
+    construction. It is not evidence for the gate.
+- **Cost:**
+
+  | Arm | median input tokens per run | total tokens | median wall clock by scale |
+  |---|---|---|---|
+  | `compass` | 851K | 126.3M | 121–301 s |
+  | `compass-noepistemic` | 432K (0.51×) | 71.4M (0.57×) | 55–174 s |
+  | `compass-nobudget` | 643K (0.76×) | 96.2M (0.76×) | 97–234 s |
+
+  - **C1 is the expensive part on LOCA.** Without it, a run uses about half the input tokens at
+    about the same accuracy. E2d's `codex+anytime` used 264K median.
+- **What this changes:**
+  - On LOCA, the attribution to C1 drawn from E2 and E2c (ATTRIBUTION_REPORT.md §3) does not hold
+    for v4.1. The direct ablation shows no measurable effect of C1, given C4.
+  - The OfficeQA and CompLit evidence is from other benchmarks and stands as it was.
+  - A cheaper LOCA configuration without C1 would be a reasonable choice, but that would be a new
+    variant chosen after seeing these results. v4.1 stays the final version.

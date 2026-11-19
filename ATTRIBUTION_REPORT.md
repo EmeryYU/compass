@@ -5,8 +5,12 @@ CompLit and DataSpace, OfficeQA's E4 ablations, and LOCA's earlier E2 and E2c. N
 reading was not pre-registered. Only two comparisons in it were planned tests when they ran:
 OfficeQA's E4 ablations and E2c's comparison with `compass-noautodesign`.
 
+*Updated 2026-11-19 with E2e (E2_REPORT.md), a pre-registered LOCA ablation of v4.1 run to test
+this reading. It changes the LOCA part (§3).*
+
 **Short answer.**
-- The gains come from **C1's epistemic state**, and they reach the answer in two ways:
+- **On OfficeQA and CompLit,** the gains come from **C1's epistemic state**, and they reach the
+  answer in two ways:
   - **Through the first answer.** The design call writes the requirements and coverage tables at
     run start, and the agent works to them.
   - **Through the stop gate.** It checks that state before the agent may stop.
@@ -17,6 +21,11 @@ OfficeQA's E4 ablations and E2c's comparison with `compass-noautodesign`.
     13 times in 450 runs.
 - So the contribution is best described as "C1's epistemic state, plus a check against it before
   stopping". The budget-aware part of C4 was not tested by these benchmarks.
+- **On LOCA, neither component adds a measurable gain when the other is present** (E2e):
+  - v4.1 solved 85/130, without C1 83, without C4 83 (Holm p = 1.00 for both).
+  - Both ablations still lead E2d's `codex+anytime` by 8.5 points (different day). So on LOCA,
+    either the base layer carries the gain or the two components can stand in for each other.
+  - Without C1, a LOCA run uses about half the input tokens.
 
 ## 1. Which parts of C4 depend on C1
 
@@ -54,8 +63,9 @@ The summary, with the E4 arms, is in `results/gate_report_summary.json`.
 
 ## 3. Evidence per benchmark
 
-**LOCA: the gain comes with C1's design call.** The evidence is from earlier versions. v4.1 on
-LOCA was expected to behave like v3, since v4's changes target final-answer tasks.
+**LOCA: the earlier versions pointed to C1's design call, but the direct test of v4.1 does not
+confirm it.** The first three items are from before E2e. v4.1 on LOCA was expected to behave like
+v3, since v4's changes target final-answer tasks.
 - **E2** (P3 version, 78 test environments): it had C4's gate, but no design call, and the agent
   never used C1's cells. It solved 49, the same as `codex+anytime` (49) and 3 more than the P2
   base (46).
@@ -67,6 +77,19 @@ LOCA was expected to behave like v3, since v4's changes target final-answer task
   - 29 settle blocks and 5 withhold blocks; 20 of the 32 blocked runs ended solved.
   - E2d has no ablation, and LOCA's score is the environment's final state, so the answer at a
     block cannot be scored.
+- **E2e** (v4.1, the same 130 environments, one day, pre-registered; E2_REPORT.md):
+
+  | Arm | solved | vs `compass` (wins / losses) | median input tokens |
+  |---|---|---|---|
+  | `compass` | 85 | — | 851K |
+  | `compass-noepistemic` (C1 off; only the gate's withhold check can fire) | 83 | 15 / 13, p = 0.85 | 432K |
+  | `compass-nobudget` (C4 off) | 83 | 13 / 11, p = 0.84 | 643K |
+
+  - Holm p = 1.00 for both. The plan expected about −10 points without C1. The drop was 1.5.
+  - Today's `compass` repeats E2d's 87 (12 / 14), so v4.1 is stable on LOCA.
+  - Without C4, 25 of 130 runs ended on a withheld answer, against 2 with it. On LOCA the score
+    is the environment's state, so that does not change the solved count.
+  - So the E2c result (v3 without the design call, −9.6) does not carry over to v4.1.
 
 **OfficeQA Pro: both are needed, the design call and the gate that checks it** (E4, v4.1,
 OFFICEQA_SETUP.md §7).
@@ -107,10 +130,11 @@ OFFICEQA_SETUP.md §7).
 
 - **No single ablation is significant.** OfficeQA ran each arm once, and two runs of full COMPASS
   differ by 3 questions (41 vs 38), about the size of each effect. LOCA's design-call ablation
-  (p = 0.30) is v3 on 52 environments.
+  (p = 0.30) is v3 on 52 environments, and E2e's v4.1 ablations are null (Holm p = 1.00).
 - **The two OfficeQA ablations are not orthogonal.** Removing the design call also removes the
   settle check and the every-cell-terminal notice. There is no arm with neither the design call
-  nor the gate.
+  nor the gate, on OfficeQA or on LOCA, so E2e cannot tell whether the base layer carries LOCA's
+  gain or whether the two components stand in for each other.
 - **The fix/break counts are approximate** (CompLit, OfficeQA): they assume a run without the gate
   would have stopped at its first answer.
 - **C4's time-based part was not tested.** These benchmarks rarely press on the time limit: median
