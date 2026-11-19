@@ -3,8 +3,9 @@ results/
 # Third-party code and data (LOCA-bench, CompLit, OfficeQA: gated answer keys must not be re-hosted)
 third_party/
 *.nosync/
-# Vendored Codex install
-vendor/
+# Vendored Codex install (only the install script is tracked)
+vendor/*
+!vendor/install_codex.sh
 # Smoke-run folders (contain codex_home copies with auth.json)
 bench/smoke/runs*/
 # Never commit credentials or Codex homes

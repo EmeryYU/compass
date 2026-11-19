@@ -7,8 +7,30 @@ organized?" COMPASS answers "what do I know, what am I still missing, and is it 
 continuing to look?" It keeps those answers in the same task data structure that holds the
 values.
 
-This document is a plan. Nothing here has been implemented yet. Items marked **[verify P0]**
-are assumptions to check in Phase 0 before any code depends on them.
+This document was written as the plan, before any code. The plan text below is kept as
+written. Status notes in italics were added to the experiment table (§4.5) and the phase table
+(§6) as the work finished, and §8 now records how each decision turned out. Items marked
+**[verify P0]** were assumptions; Phase 0 checked them (PHASE0_REPORT.md).
+
+**Status on 2026-11-19: the experiments are finished.**
+
+- **Final version: v4.1**, which is the base, C1 and C4 (`compass/` fingerprint
+  `4f589d1862b8e8d0`, the code on `main`). [README.md](README.md) summarizes its results.
+- **Not adopted:** variants built on v4.1 after its test runs gave no significant gain over it,
+  so they are not on `main`:
+  - C2 and C3: three dev rounds on OfficeQA (OFFICEQA_SETUP.md §8.3), and a pre-registered test
+    on DataSpace (DATASPACE_SETUP.md §8).
+  - A reconciliation of two v4.1 runs: a pre-registered test on OfficeQA (OFFICEQA_SETUP.md §9).
+- **Not built:** C5, C6 and C7. So E6, which needs C7, was not run. The name's "Sharding" no
+  longer describes the system. The project's name is still to be decided.
+- **Benchmarks:**
+  - **Run:** LOCA, OfficeQA Pro (standing in for FQ, as §8 item 5 planned), CompLit, and DataSpace,
+    which was added on 2026-11-17.
+  - **Not run, for lack of data or keys (§8, items 4 and 5):** FQ, WC, WANDR, WebChoreArena and
+    DeepSearchQA.
+  - WideSearch was dropped on 2026-11-13.
+- **What did not get tested:** no run came near the wall clock, so C4's time-based
+  finalization was never exercised (ATTRIBUTION_REPORT.md).
 
 ---
 
@@ -31,14 +53,14 @@ are assumptions to check in Phase 0 before any code depends on them.
 | Fact | Evidence |
 |---|---|
 | `ours` is installed at version `2026.11.09-166c433f` and auto-updates at most once a day | `~/.ours/current`, `ours versions` |
-| `ours` is the ADAPT runner: `ours run --model … --context-window 48000 --lane subscription --prompt … --seed … --runs-root runs` runs one task with ADAPT. It is **not** used for the production-Codex baseline, which we build ourselves (§4.1.1) | `README.md`, `ours run --help` |
+| `ours` is the ADAPT runner: `ours run --model … --context-window 48000 --lane subscription --prompt … --seed … --runs-root runs` runs one task with ADAPT. It is **not** used for the production-Codex baseline, which we build ourselves (§4.1.1) | `OURS_README.md`, `ours run --help` |
 | The bundled Codex is 0.159.0, built from `rust-v0.159.0`, with one patch: `CODEX_CODE_MODE_STORE_LOAD=0` removes the code-mode `store()`/`load()` functions | `~/.ours/current/LICENSES/codex/CHANGES` |
 | The runner is a compiled Python 3.12 binary (Nuitka) with modules `agent_context_manager` and `task_agents`. **No ADAPT source is available** | `~/.ours/current/lib/` |
 | The installed ADAPT differs from the paper's CDI (`ls`/`ref`/`save`/`declare_objective`). It keeps data structures as `data_structures/<name>.jsonl` plus Frictionless descriptors (`ctx:kind` ∈ list/table/map/tree/graph, `ctx:ref` references). It validates them after every tool call, optionally runs pytest checks (Linux only), and keeps full tool results under `trace/` | `lib/agent_context_manager/instruction.md`, `~/.ours/current/README.md` |
 | Run layout: `result/answer.txt`, `workspace/`, `trace/`, `requests/`, `workspace.git/`, `run.json` (status ∈ completed/failed/usage_limit/timeout/sandbox_unavailable/error) | `~/.ours/current/README.md` |
 | `gpt-6-luna` ships in Codex 0.159's bundled model list: 272K context window, `tool_mode: code_mode_only`, 10K-token truncation | `lib/task_agents/codex/.../models.json`, `~/.codex/models_cache.json` |
 | Codex 0.159 has the extension points COMPASS needs: config keys `model_context_window`, `model_auto_compact_token_limit`, `tool_output_token_limit`, `compact_prompt` / `experimental_compact_prompt_file`, `developer_instructions`; hook events `pre_tool_use`, `post_tool_use`, `pre_compact`, `post_compact`, `session_start`, `session_end`, `user_prompt_submit`, `subagent_start`, `subagent_stop`, `stop` (with `decision`, `additionalContext`, `stop_hook_active`); `codex exec --json`, `codex exec resume`, `codex exec fork`, `--output-schema`; MCP servers | strings in the 0.159 binary, `codex exec --help`, `codex features list` **[verify P0 semantics against the source at 687a119f]** |
-| The only builds are for **macOS on Apple silicon**, so the ADAPT baseline must run on a Mac. To keep wall-clock limits comparable, all methods run on the same machine class | `README.md` |
+| The only builds are for **macOS on Apple silicon**, so the ADAPT baseline must run on a Mac. To keep wall-clock limits comparable, all methods run on the same machine class | `OURS_README.md` |
 
 **Consequence:** COMPASS cannot be a patch on ADAPT's code. Unless the ADAPT authors grant source
 access (see §8), COMPASS re-implements an **ADAPT-equivalent base** (lossless store, typed
@@ -621,12 +643,21 @@ The total is about 5–6 weeks. If the deadline is closer, cut to the **minimal 
 
 ## 8. Open decisions (need your input before Phase 1)
 
+*Each decision now ends with an outcome line, added 2026-11-19.*
+
 1. **ADAPT source access:** can we get the `agent_context_manager` source from the ADAPT
    authors? If yes, COMPASS could extend it directly. The plan above assumes no.
+   *Outcome: no source was obtained. COMPASS re-implements an ADAPT-equivalent base in ADAPT's
+   on-disk convention (§1, PHASE2_REPORT.md).*
 2. **Model access lane:** ChatGPT subscription only, or is there an API key / LiteLLM gateway
    for `gpt-6-luna`? This determines the throughput and how COMPASS's internal LLM calls are made.
+   *Outcome: ChatGPT subscription only, with no API key or gateway. COMPASS's one internal call,
+   the design call, goes through the run's own model proxy, and its tokens count toward
+   COMPASS's totals (`compass/llm.py`).*
 3. **Benchmark scope:** the minimal viable suite (FQ, OfficeQA Pro, CompLit, WebChoreArena,
    WANDR ≥1K, LOCA) or the full set, and whether to keep WC for continuity with the ADAPT paper. (WideSearch was dropped on 2026-11-13: no search API or judge key.)
+   *Outcome: LOCA, OfficeQA Pro and CompLit from this list were run, and DataSpace was added
+   (DATASPACE_SETUP.md). FQ, WC, WebChoreArena and WANDR were not run (items 4 and 5).*
 4. **External keys and services.** Judges and tools need, by benchmark:
    - a search API for the shared web server (Serper, Exa or Brave): WANDR, CompLit (optional), DeepSearchQA
    - `OPENAI_API_KEY`: WANDR judges, the GPT-4.1 judge of SLIDERS, the GPT-4o fuzzy judge of WebChoreArena
@@ -636,7 +667,16 @@ The total is about 5–6 weeks. If the deadline is closer, cut to the **minimal 
    - an x86 Linux VM: WebChoreArena sites
 
    Which of these do you have, and what judging budget is acceptable?
+
+   *Outcome: only `HF_TOKEN` became available, for OfficeQA Pro. CompLit's tools use arXiv's
+   public API, which needs no key. Without the others, WANDR, WebChoreArena and DeepSearchQA
+   were not run.*
 5. **SLIDERS FQ/WC data:** request it from the SLIDERS authors (stanford-oval). Until it
    arrives, OfficeQA Pro stands in.
+   *Outcome: the data was not available, so OfficeQA Pro stood in for FQ throughout, and WC was
+   not run.*
 6. **Deadline**, to size the phases and the run budget (course scale vs paper scale, §4.7).
+   *Outcome: still open.*
 7. **Optional baselines** (Codex without code-only mode, Scroll, CLM, TREK, DeepSearchQA): include or skip.
+   *Outcome: skipped. The runner supports `codex+multiagent` and Codex without code-only mode
+   (`--no-code-only`), but no experiment used either.*
