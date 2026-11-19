@@ -110,7 +110,7 @@ def git_root(path: Path) -> Path | None:
 
 def build_config(*, model: str, reasoning_effort: str, context_window: int, catalog_path: Path,
                  workspace: Path, mcp_servers: dict, relay_cmd: list[str] | None,
-                 relay_log_dir: Path | None, enable_multi_agent: bool = False) -> dict:
+                 relay_log_dir: Path | None, enable_multi_agent: bool = False, login_shell: bool = True) -> dict:
     features = {f: False for f in FEATURES_OFF}
     if enable_multi_agent:  # `codex+multiagent` fairness control
         features["multi_agent"] = True
@@ -143,6 +143,10 @@ def build_config(*, model: str, reasoning_effort: str, context_window: int, cata
         "mcp_servers": {},
         "projects": {p: {"trust_level": "trusted"} for p in sorted(trusted)},
     }
+    if not login_shell:
+        # Commands run as `bash -c`, not `bash -lc`: the user's login profile cannot reorder the PATH
+        # a benchmark's tool runtime put first (DataSpace's official Codex harness does the same).
+        cfg["allow_login_shell"] = False
     for name, spec in mcp_servers.items():
         command, args = spec["command"], list(spec.get("args", []))
         if relay_cmd is not None:  # transparent logging relay; the agent sees the same tools

@@ -1,0 +1,15 @@
+# DataSpace smoke check (2026-11-17): codex and COMPASS v4.1 on three dev tasks (Chinese without
+# video, English without video, English with video). Checks the adapter, the workbench and scoring.
+# Development only. Setup: DATASPACE_SETUP.md.
+name = "dataspace_smoke"
+benchmark = "dataspace"
+methods = ["codex", "compass"]
+seeds = [1]
+concurrency = 6
+max_attempts = 1
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+ids = ["task_35", "task_371", "task_159"]
+wall_clock_s = 3600

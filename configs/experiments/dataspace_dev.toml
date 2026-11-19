@@ -1,0 +1,15 @@
+# DataSpace dev baseline (2026-11-17): codex and COMPASS v4.1 (compass/ 4f589d1862b8e8d0) on the 15
+# dev tasks, two runs each (the seed only labels the repeat). Reference point for C2/C3 development.
+# Not a test run. Setup: DATASPACE_SETUP.md.
+name = "dataspace_dev"
+benchmark = "dataspace"
+methods = ["codex", "compass"]
+seeds = [1, 2]
+concurrency = 8
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "dev"
+wall_clock_s = 3600

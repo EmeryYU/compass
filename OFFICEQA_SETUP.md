@@ -439,3 +439,356 @@ seed number only labels a repeat; it does not change the question or the prompt.
   - Total input: 45.6M, 31.6M and 24.5M, against 18.1M for `codex`.
   - So the gate costs about 1.4× the tokens for its +4.5 points. The design call, with the
     settle checks that depend on it, costs about 1.9× for +5.5.
+
+## 8. Development after v4.1: a larger dev split, C2/C3, corroboration (2026-11-17)
+
+Everything in this section ran on dev questions only. The test split was not touched.
+
+**Where the code is (added 2026-11-18).** Neither C2/C3 nor corroboration is part of the final
+version, so main keeps COMPASS v4.1 (`4f589d1862b8e8d0`) and a harness without them:
+- **C2/C3 for OfficeQA** (§8.3): branch `c2c3`.
+- **Corroboration** (§8.4–8.5, §9): branch `c2c3-dataspace`. This covers `bench/core/corroborate.py`,
+  `bench/analysis/corr_report.py`, the adapter's `same_answer` rule, `vote_report.py --agree
+  either`, and the configs `officeqa_corrcheck` and `officeqa_corrtest`. The commands in §8.4–§9
+  run from that branch.
+- **On main:** the `dev_ext` and `dev_check` splits, and the configs `officeqa_devx`,
+  `officeqa_devx2` and `officeqa_e5b` (plain `codex` and `compass` runs).
+
+### 8.1 Larger dev split
+
+The Pro dev split (23 questions) was too small to tune on. `bench/adapters/officeqa.py` adds two
+splits built from `officeqa_full.csv`, which holds the 133 Pro questions plus 113 easier ones that
+no earlier experiment used:
+- **`dev_ext`, 92 questions:** the 23 Pro dev questions plus 69 of the easy ones. All tuning uses it.
+- **`dev_check`, 44 questions:** the other easy questions (salted hash, tag `check`, share 1/3),
+  held out for one check before a version is frozen.
+- Neither split overlaps the 110 test questions.
+
+### 8.2 Baselines and the noise floor
+
+| Run (`dev_ext`, 92 questions) | exact |
+|---|---|
+| `codex`, five runs (`officeqa_devx` seed 1, `officeqa_devx_codex` seeds 4–5, and the fresh second runs of `officeqa_corrdev1`'s `codex+corr` seeds 1–2) | 34, 34, 37, 33, 31 (mean 33.8) |
+| COMPASS v4.1, two runs (`officeqa_devx` seed 1, `officeqa_devx2` seed 2) | 49, 45 (mean 47.0) |
+
+- **Single runs are noisy.** The two v4.1 runs disagree on 28 questions.
+  - Over the eight COMPASS runs of §8.2–8.3, 68 of the 92 questions were solved in some runs and
+    missed in others. Only 11 were solved every time and 13 never.
+  - From the per-question solve rates, one run's total has a standard deviation of about 3.6
+    questions.
+  - So a 3–5 point difference between two single runs, on dev or on test, is within noise. This
+    applies to §6 and §7 as well, where each arm had one run.
+- **Where v4.1 fails** (the 43 misses of seed 1):
+  - 14 runs never reached a source file of the gold answer;
+  - 10 saw it only in search results;
+  - 19 read it but reported a wrong number.
+
+### 8.3 C2/C3: three design rounds, no gain (negative result)
+
+C2 (corpus-side views) and C3 (normalization and reconciliation) were built as COMPASS_PLAN §3.6
+describes them. The code is on branch `c2c3` and is **not** part of any frozen version:
+- **Segmenter:** Treasury Bulletin tables with their titles, codes, units and periods.
+- **Index:** a task-agnostic SQLite/FTS5 index of every table in the corpus, built once without
+  seeing any question.
+- **`query` tool:** `tables` / `rows` / `series` views over the index.
+- **Ledger:** segment ranges are added to the coverage ledger.
+- **C3:** parsed values with units and scales, and a `series` view that groups one quantity across
+  every issue that reprints it and marks revisions.
+
+| Round | Change | Runs (exact / 92) | median input | index queries per question |
+|---|---|---|---|---|
+| 1 | C2 + C3, and C2 alone (`compass-noreconcile`) | 46, 48 | 369–377K | 14–17 |
+| 2 | + the stop gate blocks an answer resting on index rows whose table was never read | 44, 43 | 369K | 10 |
+| 3 | index only for table work, prose search left to `search`; two runs of the same code | 37, 49 | 308–333K | 7–8 |
+
+- **No gain.**
+  - The six runs average 44.5, against 47.0 for v4.1's two runs, at 1.2–1.45× the tokens.
+  - The deficit is within the noise of §8.2, but no run beat v4.1.
+- **C3 had no effect of its own:** C2 + C3 against C2 alone, 16 / 15 in round 1 and 11 / 13 in
+  round 2.
+- **C2 changes which questions are solved, not how many.**
+  - Of the 31 questions both v4.1 runs missed, C2 solved 9 in at least half of its six runs.
+  - Of the 33 both v4.1 runs solved, C2 missed 12 in at least half of its runs.
+- **Failure modes seen in the traces:**
+  - answering from index rows without reading the table;
+  - choosing the wrong issue of a table that is reprinted with revisions;
+  - the index's ranked text search replacing exact-phrase search;
+  - narrowing to the issue named after a month, when that month's data appear only in a later
+    issue.
+- **Conclusion:**
+  - On OfficeQA the bottleneck is not finding the table. Most misses are reached-but-wrong, or
+    vary from run to run.
+  - C2/C3 stay on the branch as a documented negative result.
+  - SLIDERS FQ, with scales, prior-period columns and restatements, would be a fairer second test
+    of them once its data are available.
+
+### 8.4 Corroboration: dev round 1
+
+**Idea.** Per-question outcomes vary between runs, while wrong answers scatter and right ones
+agree:
+- A plurality vote over the eight runs of §8.2–8.3 solves 62 of 92, against 45 for one run.
+- One run uses about a minute of its 60-minute budget.
+
+So the unused wall clock is spent on independent derivations (`bench/core/corroborate.py`):
+- `<base>+corr`:
+  - sub-runs 1 and 2 are independent runs of the base method;
+  - if their answers agree, that is the answer;
+  - otherwise a third run decides by majority (three different answers: the first run's).
+- `<base>+adj`: as `+corr`, but on a disagreement the third sub-run is a **reconciliation run**.
+  - It gets the task plus both attempts' records: the answer, the rows of the attempt's data
+    structures (C1 cells with the values used and how the answer was computed), and the corpus
+    file and lines each source points to.
+  - It must find where the attempts diverge, check those points in the corpus, and answer. Its
+    answer is final.
+  - The records exist only for COMPASS runs, so this variant is COMPASS-specific.
+- **Shared rules:**
+  - Every sub-run is a complete run in its own folder (workspace, session, store).
+  - A new sub-run starts only while at least 300 s of the task's wall clock remain.
+  - Answers agree if the official scorer at tolerance 0 accepts one with the other as gold, **in
+    either direction**.
+  - The scorer is asymmetric, so E5's both-directions rule split 6 of the 92 v4.1 pairs that give
+    the same number with and without units (all scored alike).
+
+**Design** (`officeqa_corrdev1`, branch `c2c3`):
+- Sub-runs 1 and 2 were **reused** from the existing runs:
+  - v4.1 from `officeqa_devx` seed 1 and `officeqa_devx2` seed 2;
+  - Codex from `officeqa_devx` seed 1 plus a fresh second run.
+- So the two COMPASS variants differ only in the third step, which runs on the 51 questions where
+  the two v4.1 answers disagree.
+- Seeds 1 and 2 are two draws of that third step.
+
+| Method | exact, seeds 1 / 2 | total input (92 questions) |
+|---|---|---|
+| `codex`, one run (mean of five) | 33.8 | 14.6M |
+| `codex` majority of 3 / of 5 (order-averaged over the five runs) | 38.4 / 45.0 | ≈44M / 73.1M |
+| v4.1, one run (mean of two) | 47.0 | 32.6M |
+| `compass@v4.1+corr` (majority of 3) | 56 / 55 as run; **53.0 / 51.5 order-neutral** | 88.2M / 84.4M |
+| **`compass@v4.1+adj`** | **56 / 56** | 74.4M / 74.4M |
+
+- **The reused first run was the better one** (49 against 45). That biases `+corr`, whose
+  three-way ties go to sub-run 1.
+  - With ties sent to sub-run 2 instead, `+corr` solves 50 / 48. In a fresh composite, sub-run 1
+    is a random draw, so the order-neutral mean is the fair figure.
+  - `+adj` does not depend on the tie rule. Its prompt shows the better run first, as Attempt A.
+    The reconciliation run picked A in 21 and 26 of its 51 cases, and B in 19 and 12.
+  - It picked the right attempt 72% of the time when A was the right one and 62.5% when B was.
+    Swapping the order would move its total by less than half a question.
+- **What the reconciliation run did** with the 51 disagreements, per seed:
+  - **28 had one right answer:** it picked the right one 19 times.
+  - **23 had none:** it found the right answer 4 times. A majority vote cannot recover these.
+- **`+adj` against `+corr`:** +3.0 and +4.5 questions order-neutral (seeds 1 and 2), with 12–16%
+  fewer tokens. This is suggestive at dev scale, not established.
+- **Against Codex:**
+  - Corroboration helps Codex too: from 33.8 to 38.4 with three runs and 45.0 with five.
+  - Codex's answers seldom agree, so voting gains less for it. At about the same tokens, `+adj`
+    solves 56 against Codex's 45.0.
+  - With three runs each, `compass@v4.1+corr` against `codex+corr`: 20 / 4 (p = 0.002) and
+    20 / 5 (p = 0.004).
+- **The gain is on the easy questions:**
+
+  | | easy (69) | hard, Pro dev (23) |
+  |---|---|---|
+  | v4.1, one run | 44, 40 | 5, 5 |
+  | `compass@v4.1+adj` | 50, 50 | 6, 6 |
+  | `codex`, one run | 31 | 3 |
+
+  The test split has only Pro questions, so the effect there may be much smaller.
+- **Cost:**
+  - `+adj` used 2.3× v4.1's input tokens and 2.55 sub-runs per question.
+  - Wall clock per question: median 140 s, longest 15 min.
+
+### 8.5 Frozen: v4.1 + reconciliation (2026-11-17 21:05 UTC)
+
+- **Method:** `compass@v4.1+adj`.
+- **COMPASS:** `results/compass_v4.1_pkg`, extracted from `results/compass_v4.1_snapshot.tar.gz`,
+  fingerprint `4f589d1862b8e8d0`. Identical to `compass/` on main, which is unchanged since v4.1.
+- **Corroboration:** `bench/core/corroborate.py`, sha256[:16] `5d2f36d487f6b638`. The same file
+  ran in §8.4.
+- **Harness:** fingerprint `f4a1db27dacedb33`, computed like the COMPASS fingerprint over
+  `bench/core/`, `bench/codexrun/`, `bench/adapters/officeqa.py` and
+  `bench/adapters/corpus_mcp.py`.
+- **Scope:** corroboration applies to tasks with one final answer that two runs can be compared
+  on. On tasks scored by an environment's final state (LOCA), the version is plain v4.1.
+- No `reuse` option from here on: every sub-run is launched fresh.
+
+## 9. v4.1 + reconciliation: freeze check and test (pre-registered)
+
+*Plan recorded 2026-11-17 21:09 UTC, before either run started. Results are added below it.*
+
+Version: §8.5 (`compass@v4.1+adj`; COMPASS `4f589d1862b8e8d0`, corroboration `5d2f36d487f6b638`,
+harness `f4a1db27dacedb33`). Settings as in §6: `gpt-6-luna`, 48K context, 60-minute wall clock per
+question for all of a composite's sub-runs together, ChatGPT subscription lane. Every sub-run is
+launched fresh. The seed number only labels a repeat.
+
+**Step 1: freeze check on `dev_check`** (`configs/experiments/officeqa_corrcheck.toml`)
+- **Runs:** `compass@v4.1+adj` and `codex+corr`, one run each per question, on the 44 held-out
+  easy questions.
+- **Pass criterion:** `compass@v4.1+adj` solves at least as many questions as its own first
+  sub-run, which is one plain v4.1 run of the same question.
+  - If it fails, the test run does not start, and development goes back to `dev_ext`.
+- **Also reported:**
+  - the gain over the first sub-run, and the decisions;
+  - `codex+corr` against its own first sub-run;
+  - `compass@v4.1+adj` against `codex+corr`.
+- **Expectation:** all 44 are easy questions. On easy dev questions the gain was +8 of 69.
+
+**Step 2: test** (`configs/experiments/officeqa_corrtest.toml`, `configs/experiments/officeqa_e5b.toml`)
+- **Runs** on the 110 test questions, all at the same time:
+  - `compass@v4.1+adj`, the frozen version;
+  - `compass@v4.1+corr`, a majority of three, secondary;
+  - two more plain `codex` runs (seeds 4 and 5). With §6's seed 1 and E5's seeds 2 and 3, each
+    question then has five Codex answers.
+- **Codex majority of 5** (`bench/analysis/vote_report.py --agree either`):
+  - two answers agree if the official scorer at tolerance 0 accepts one with the other as gold,
+    in either direction (the rule corroboration uses);
+  - a run without a `<FINAL_ANSWER>` tag does not vote;
+  - the largest group wins, and a tie goes to the group with the lowest seed;
+  - if no run is tagged, the question counts as wrong.
+  - Seed 1 was Codex's best test run (32 against 27 and 28), so the tie rule favours Codex.
+- **Planned comparisons** (exact McNemar over the 110 questions, Holm over the two):
+  1. `compass@v4.1+adj` vs Codex majority of 5. On dev the two cost about the same input tokens.
+  2. `compass@v4.1+adj` vs its own first sub-run (one plain v4.1 run, scored alone).
+- **Secondary:**
+  - `compass@v4.1+corr`, against the same two references and against `+adj`. These are separate
+    fresh draws, not paired on the first two runs as on dev.
+  - Codex majority of 5 under E5's both-directions rule, and averaged over the order of the five
+    runs.
+  - Codex majority of 3 (E5) for continuity.
+  - `compass@v4.1+adj` against §6's `compass` (seed 1) and E4's `compass` (seed 2).
+  - The tolerance levels.
+  - The decisions (agree / reconciled / vote / out of time) and their accuracy.
+  - Cost: total input tokens of all sub-runs, against the five Codex runs and against one v4.1 run.
+- **Expectation:** the test questions are all Pro questions. On the 23 Pro dev questions,
+  `+adj` gained only 1 (5 to 6), so the effect on test may be small. A tie with Codex's
+  majority of 5 is a plausible outcome. Planned comparison 2 has little power: on dev the same
+  comparison gave 13 / 6 and 10 / 3 (p = 0.17 and 0.09), so only a large effect would be
+  significant.
+- **Analysis:**
+  - `python3 -m bench.analysis.corr_report results/officeqa_corrtest`;
+  - `python3 -m bench.analysis.vote_report --vote codex --exps results/officeqa_test results/officeqa_e5 results/officeqa_e5b --against compass@v4.1+adj --against-exp results/officeqa_corrtest --agree either`.
+
+### Freeze check results (`dev_check`)
+
+*Added 2026-11-17 21:35 UTC.*
+- **Run:** 21:10–21:32 UTC. All 88 jobs were scored on their first attempt, and every sub-run
+  completed.
+- **Analysis:** `python3 -m bench.analysis.corr_report results/officeqa_corrcheck --pair
+  compass@v4.1+adj:codex+corr`; summary in `results/officeqa_corrcheck_summary.json`.
+
+| Method (44 questions) | exact | sub-run 1 alone | sub-run 2 alone | decisions (right / n) | total input |
+|---|---|---|---|---|---|
+| **`compass@v4.1+adj`** | **34** | 29 | 23 | agree 18 / 22, reconciled 16 / 22 | 30.0M |
+| `codex+corr` | 29 | 25 | 26 | agree 16 / 18, vote 13 / 26 | 16.6M |
+
+- **Passed.** `compass@v4.1+adj` solved 34 against 29 for its own first sub-run: 5 / 0,
+  p = 0.062. Against the mean of its two single runs (26.0) the gain is 8.
+- **The reconciliation run:**
+  - **16 disagreements had one right answer:** it picked the right one in 15.
+  - **6 had none:** it found the right answer in 1.
+- **Against `codex+corr`:** 6 / 1 (p = 0.125). `codex+corr` against its own first sub-run:
+  4 / 0.
+- **Cost:**
+  - `+adj` averaged 2.5 sub-runs per question, at 1.8× `codex+corr`'s tokens.
+  - Wall clock per question: median 117 s, longest 6.3 min.
+- The test runs started at 21:32 UTC as planned.
+
+### Note: a service error during the test runs (rule fixed before any test result was looked at)
+
+*Added 2026-11-17 22:02 UTC, while `officeqa_corrtest` was running. No test score had been looked at.*
+- **What happened:** one `officeqa_e5b` run (UID0117, `codex` seed 4) ended `failed`. After 7
+  model requests, the service answered HTTP 400 `model_not_found`: "The 'gpt-6-luna' model is not
+  supported when using Codex with a ChatGPT account".
+  - Across every run of the project, including all sub-runs, this is the only occurrence.
+  - It is a service fault, not an agent outcome. The harness, frozen for this test, does not
+    classify it as infrastructure trouble, so it was scored like an ordinary failed run.
+- **Rule:**
+  - A run or sub-run that ended on this 400 `model_not_found` error is infrastructure trouble,
+    whatever was scored.
+  - Its job goes back to pending without using an attempt, keeps its folder, and is re-run from
+    scratch, as E5's start-up failures were.
+  - For a composite, the whole composite is re-run.
+  - All scored jobs of `officeqa_corrtest` and `officeqa_e5b` are scanned for the error once the
+    runs end, and every re-run is listed with the results.
+- **Network outage, 22:56–23:00 UTC (added 23:07 UTC; no test score had been looked at).**
+  - **What happened:** DNS lookups on the machine running the experiments failed.
+    - Sub-runs started in that window failed at Codex CLI start-up with "Failed to load cloud
+      config bundle (workspace-managed policies)". No model request was made: the same class as
+      E5's start-up failures (§7 note).
+    - One running sub-run failed mid-run when the COMPASS proxy could not resolve the service host
+      (HTTP 502, `gaierror 8`).
+    - The harness scored 6 composites whose three sub-runs all failed at start-up as errors. It
+      scored one composite (UID0083 `+corr`), whose second sub-run hit the 502 and whose third
+      failed at start-up, on its first sub-run alone.
+  - **Action:** the scheduler was stopped at 23:03 UTC.
+    - Those 7 composites, and the 8 composites that were running when it stopped, went back to
+      pending without using an attempt. They keep their folders.
+    - The standing rule applies: a job is scored on an attempt whose sub-runs all reached the
+      model.
+    - The scheduler was restarted once DNS resolved again (23:06 UTC).
+  - **No other scored composite has a failed sub-run.** The remaining 156 scored composites:
+    every sub-run completed.
+
+### Test results
+
+*Added 2026-11-17 23:38 UTC.*
+- **Run:** 21:32–23:36 UTC, with the outage restart noted above. All 220 composite jobs and all
+  220 Codex runs were scored. Every sub-run completed, and none has a service error.
+- **Analysis:**
+  - `python3 -m bench.analysis.corr_report results/officeqa_corrtest --pair compass@v4.1+adj:compass@v4.1+corr`;
+  - `python3 -m bench.analysis.vote_report --vote codex --exps results/officeqa_test results/officeqa_e5 results/officeqa_e5b --against compass@v4.1+adj --against-exp results/officeqa_corrtest --agree either`;
+  - summaries in `results/officeqa_corrtest_summary.json` and `results/officeqa_corrtest_vote5.json`.
+
+| Method (110 test questions) | exact | ≤0.1% | ≤1% | ≤5% | total input | median input |
+|---|---|---|---|---|---|---|
+| `codex`, one run (mean of five) | 28.8 | — | — | — | 18.1M (seed 1) | 129–147K |
+| `codex` majority of 5 (tie → seed 1) | 39 | 42 | 50 | 58 | 87.3M | 747K |
+| `codex` majority of 5, order-averaged | 37.0 | — | — | — | 87.3M | — |
+| COMPASS v4.1, one run (mean of six: §6, E4, and the first two sub-runs of each composite) | 38.3 | — | — | — | 44.0–45.6M | 330–344K |
+| `compass@v4.1+corr` (majority of 3) | 40 | 43 | 49 | 59 | 123.4M | 889K |
+| **`compass@v4.1+adj`** | **43** | **50** | **60** | **65** | 107.9M | 743K |
+
+**Planned comparisons** (exact McNemar, Holm over the two):
+
+| `compass@v4.1+adj` vs | wins / losses | Δ | McNemar p | Holm p |
+|---|---|---|---|---|
+| `codex` majority of 5 | 10 / 6 | +3.6 points (−3.6 to +10.9) | 0.454 | 0.454 |
+| its own first sub-run (one v4.1 run, 38) | 8 / 3 | +4.5 points | 0.227 | 0.454 |
+
+- **Neither planned comparison is significant.**
+  - The direction matches dev, but the effect is about half its dev size: +5 questions over one
+    v4.1 run, against +9 on `dev_ext` and +8 on `dev_check`.
+  - This is what the plan expected from the Pro dev questions (5 to 6).
+- **Why the effect is small on test:** most disagreements had no right answer to reconcile.
+  - The first two sub-runs agreed on 45 questions, and 26 of those were right (58%, against 80% on
+    `dev_ext`).
+  - **Of the 65 disagreements, 43 had no right answer in either attempt.** The reconciliation run
+    found the right answer in 2 of them.
+  - **22 had one right answer:** it picked the right one 15 times (68%, as on dev).
+- **At about equal tokens, COMPASS still leads Codex, by less.**
+  - Median input per question was the same (743K vs 747K). Total input was 1.24× the five Codex
+    runs.
+  - One run each: 38.3 vs 28.8, a lead of 9.5 questions.
+  - Against Codex's majority of 5 the lead is 4 questions, or 6 against the order-averaged vote
+    (37.0). Seed 1, Codex's best run, wins its ties.
+  - Voting gains Codex more on test than reconciliation gains COMPASS: +10.2 against +4.7 over
+    one run.
+- **Secondary results:**
+  - `+adj` against `+corr`: 8 / 5 (p = 0.58), the same direction as dev. `+corr` gained nothing
+    over its own first sub-run (3 / 4); that first sub-run was a good draw (41).
+  - Against §6's `compass` (41): `+adj` 12 / 10, `+corr` 7 / 8. Against E4's `compass` (38):
+    `+adj` 10 / 5, `+corr` 10 / 8. None is significant.
+  - Codex majority of 5 under E5's both-directions rule: 39, the same.
+  - **Tolerance:** `+adj` leads Codex's majority of 5 at every level, most at 0.1% and 1% (50 vs 42,
+    60 vs 50).
+- **Cost:**
+  - `+adj` averaged 2.59 sub-runs: 2.4× the input of one v4.1 run and 6.0× one Codex run.
+  - Wall clock per question: median 169 s, 90th percentile 6.2 min, longest 40 min, within the
+    60-minute budget.
+- **Conclusion:**
+  - Reconciling two independent v4.1 runs is a modest, not significant, improvement on the hard
+    test questions, at 2.4× the tokens.
+  - Most of its dev gain came from easy questions, where the two attempts usually include a right
+    answer.
+  - At equal tokens it keeps COMPASS ahead of a Codex majority vote by 4–6 questions, not
+    significantly. E5 had found that at about equal budget Codex closes part of the gap; this
+    run agrees.

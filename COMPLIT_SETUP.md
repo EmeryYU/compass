@@ -494,3 +494,67 @@ The CI is Clopper–Pearson over the 120 items.
   that measure, COMPASS leads `adapt+anytime` by +15.0 points (28 / 10, p = 0.005).
 - **COMPASS's cost on CompLit is over-abstaining on answerable items:** 30% abstained against
   18.3% for `adapt+anytime`.
+
+## 9. E5: equal budget (pre-registered)
+
+*Plan recorded 2026-11-18 20:20 UTC, before the run started at 20:22. Results are added below it.*
+
+- **Why:** on the test run, COMPASS used 9.7× Codex's input tokens: 94.0M against 9.7M in total,
+  and a median of 639K against 66K per item. On OfficeQA, giving Codex an equal budget (a majority
+  of three runs) shrank COMPASS's lead from +8.2 to +5.5, which was not significant
+  (OFFICEQA_SETUP.md §7). The cost gap on CompLit is larger.
+- **Runs** (`configs/experiments/complit_e5.toml`):
+  - nine more `codex` runs per test item, seeds 2–10: 1,080 runs on the same 120 items;
+  - same settings, prompt and tool server as §8. The seed only labels the repeat.
+  - With §8's seed-1 run, each item has ten Codex answers.
+  - Ten runs give Codex about 1.03× COMPASS's input tokens (from §8's ratio); the actual ratio is
+    reported.
+  - COMPASS is not re-run: its §8 run is compared.
+- **Code:**
+  - `compass/` is not used.
+  - Harness fingerprint (over `bench/core/`, `bench/codexrun/` and the CompLit adapter files) is
+    `24fd949878a402f5`.
+  - The CompLit adapter, scorer and tool server are unchanged since §8. The rest of the harness
+    differs only by DataSpace's environment plumbing, which is inactive here (an empty extra
+    environment and Codex's default login shell).
+- **Vote rule** (`bench/analysis/complit_vote.py`, fixed before the run):
+  - **A run's vote** is its verdict with the paper it names: `found:<arXiv id>` (or the title, when
+    it gave no id), `no_match` or `refusal`.
+  - **A run with no parsable answer** (`no_answer`) does not vote.
+  - **Winner:** the largest group wins. A tie goes to the group whose lowest seed is lowest.
+  - **Scoring the vote:** the group's answer is its lowest-seed member's, scored as that run was
+    scored. With no vote, the item is wrong.
+  - **Check:** at k = 1 the script reproduces §8: 75 vs 62, 26 / 13, p = 0.053.
+- **Planned comparison** (one test): COMPASS (§8, one run) against the Codex vote of ten (seeds
+  1–10), over the 120 items.
+  - Exact McNemar, with Δ and a bootstrap CI over items.
+- **Secondary:**
+  - each setting;
+  - votes of 3, 5 and 9;
+  - the spread of single Codex runs;
+  - any of the ten correct (an oracle bound);
+  - tokens;
+  - seed 1 against seeds 2–10 as single runs, a drift check (seed 1 ran on 2026-11-16, the others
+    on 2026-11-18).
+- **Infrastructure rule** (as in §8 and OFFICEQA_SETUP.md §9):
+  - **Re-run without using an attempt:**
+    - a run whose every search failed;
+    - a run that never reached the model or ended on a service error (HTTP 429 or other).
+  - These are listed with the results.
+  - **Guard:** a script stops this experiment, and only this one, once two runs have ended on a 429.
+- **Dates and cache:**
+  - The tool server caches arXiv's answers, so a query already asked in §8 returns what it
+    returned then. New queries go to arXiv.
+  - Drift in the model service cannot be excluded.
+- **Expectation:**
+  - Voting helps where Codex's runs disagree. But Codex's main error on CompLit is systematic: on
+    unmet items it named the near-miss paper in 32 of the 34 items where it read it.
+  - So voting may help less than on OfficeQA.
+  - The planned comparison may or may not stay significant (p = 0.053 at one run).
+- **Concurrency:** 2. The run goes at the same time as E2e on LOCA (E2_REPORT.md), which uses no
+  arXiv.
+- **Analysis:**
+
+  ```bash
+  python3 -m bench.analysis.complit_vote --compass results/complit_test --codex results/complit_test results/complit_e5 --k 10 --secondary-k 3,5,9 --json results/complit_e5_summary.json
+  ```

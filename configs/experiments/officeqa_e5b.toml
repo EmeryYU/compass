@@ -1,0 +1,16 @@
+# Two more `codex` runs per OfficeQA Pro test question (seeds 4 and 5; the seed only labels the
+# repeat). With officeqa_test's seed 1 and officeqa_e5's seeds 2-3, each question has five Codex
+# answers: the token-matched majority vote for §9's planned comparison (OFFICEQA_SETUP.md §9).
+name = "officeqa_e5b"
+benchmark = "officeqa"
+methods = ["codex"]
+seeds = [4, 5]
+concurrency = 4
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "test"
+wall_clock_s = 3600

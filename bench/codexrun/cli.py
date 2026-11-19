@@ -128,6 +128,12 @@ def fetch_model_info(a) -> int:
     return 0
 
 
+def LOGIN_SHELL() -> bool:
+    """CODEXRUN_LOGIN_SHELL=0 (set by an adapter through Prepared.env) runs shell commands without
+    the user's login profile. Default: Codex's own default, a login shell."""
+    return os.environ.get("CODEXRUN_LOGIN_SHELL", "1") != "0"
+
+
 def run(a, layer: Layer | None = None) -> int:
     layer = layer or Layer()
     codex = a.codex_bin.resolve()
@@ -160,7 +166,8 @@ def run(a, layer: Layer | None = None) -> int:
     conf = cfgmod.build_config(model=a.model, reasoning_effort=a.reasoning_effort,
                                context_window=a.context_window, catalog_path=home / "model_catalog.json",
                                workspace=ws, mcp_servers=servers, relay_cmd=relay,
-                               relay_log_dir=harness / "mcp_log", enable_multi_agent=a.enable_multi_agent)
+                               relay_log_dir=harness / "mcp_log", enable_multi_agent=a.enable_multi_agent,
+                               login_shell=LOGIN_SHELL())
     layer.configure(conf, home=home, run_dir=rd, workspace=ws)
     cfgmod.prepare_codex_home(home, login=a.codex_login.expanduser(), config=conf, catalog=catalog)
 
@@ -237,7 +244,8 @@ def run(a, layer: Layer | None = None) -> int:
                      "reasoning_effort": a.reasoning_effort, "lane": a.lane,
                      "wall_clock_s": a.wall_clock_s, "runs_root": str(a.runs_root),
                      "multi_agent": a.enable_multi_agent, "code_only": not a.no_code_only,
-                     "continue_on_question": not a.no_continue, "timeout_grace_s": a.timeout_grace_s},
+                     "continue_on_question": not a.no_continue, "timeout_grace_s": a.timeout_grace_s,
+                     "login_shell": LOGIN_SHELL()},
         "code": {"runner": layer.runner, "source_sha256_16": source_digest()},
         "mcp_servers": list(servers),
         "inputs": {"seed": str(a.seed) if a.seed else None},

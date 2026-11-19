@@ -1,0 +1,19 @@
+# E5 on CompLit (equal budget), pre-registered in COMPLIT_SETUP.md §9: nine more `codex` runs per
+# test item (seeds 2-10; the seed only labels the repeat). With complit_test's seed-1 run, each item
+# has ten Codex answers, combined by majority vote (bench/analysis/complit_vote.py). On complit_test,
+# COMPASS used 9.7x Codex's input tokens, so ten runs give Codex slightly more budget than COMPASS.
+name = "complit_e5"
+benchmark = "complit"
+methods = ["codex"]
+seeds = [2, 3, 4, 5, 6, 7, 8, 9, 10]
+# All concurrent CompLit runs share one arXiv API throttle (one request per 3 s), as in complit_test.
+concurrency = 2
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "test"
+settings = ["standard", "unmet"]
+n_per_setting = 60
+wall_clock_s = 3600

@@ -17,6 +17,7 @@ the same prompt, seed and MCP servers. Only the runner differs:
   compass-no<x>[-no<y>]  full with components ablated, e.g. compass-noepistemic (E3 Control 2),
                    compass-nobudget, compass-nostopgate, compass-noanytime, compass-noautodesign (= the
                    version frozen for E2: no structure design at run start)
+  compass@<tag>    a frozen COMPASS version from results/compass_<tag>_pkg (e.g. compass@v4.1)
 """
 from __future__ import annotations
 
@@ -115,15 +116,20 @@ RUN_LINE = re.compile(r"^(\S+)\s+(/.*run\.json)\s*$", re.M)
 
 
 def launch(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None, mcp_servers: dict,
-           wall_clock_s: float, task_id: str, job_dir: Path, follow_ups: list[str]) -> tuple[Path | None, str]:
-    """Runs one task synchronously. Returns (run_dir, runner_status_line)."""
+           wall_clock_s: float, task_id: str, job_dir: Path, follow_ups: list[str],
+           extra_env: dict | None = None) -> tuple[Path | None, str]:
+    """Runs one task synchronously. Returns (run_dir, runner_status_line). `extra_env` is the
+    adapter's extra environment for the agent process (Prepared.env), the same for every method."""
     job_dir.mkdir(parents=True, exist_ok=True)
     mcp_json = job_dir / "mcp_servers.json"
     mcp_json.write_text(json.dumps(mcp_servers, indent=1))
     argv, env = build_command(method, sh, prompt=prompt, seed_dir=seed_dir, mcp_json=mcp_json,
                               wall_clock_s=wall_clock_s, task_id=task_id, runs_root=job_dir / "runs",
                               follow_ups=follow_ups)
-    (job_dir / "command.json").write_text(json.dumps({"argv": argv[:2] + ["…"] + argv[-12:]}, indent=1))
+    if extra_env:  # the adapter's tool runtime (Prepared.env), identical for every method
+        env.update({k: str(v) for k, v in extra_env.items()})
+    (job_dir / "command.json").write_text(json.dumps({"argv": argv[:2] + ["…"] + argv[-12:],
+                                                      "extra_env": sorted(extra_env or {})}, indent=1))
     # Generous outer timeout: the runners enforce wall_clock_s themselves.
     cwd = env.pop(LAUNCH_CWD, None) or PROJECT
     with open(job_dir / "runner.log", "w") as log:

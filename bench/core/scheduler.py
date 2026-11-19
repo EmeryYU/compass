@@ -119,7 +119,8 @@ class Scheduler:
             prep = self.adapter.prepare(task, job_dir, seed)
             run_dir, status = launch(method, self.sh, prompt=prep.prompt, seed_dir=prep.seed_dir,
                                      mcp_servers=prep.mcp_servers, wall_clock_s=task.wall_clock_s,
-                                     task_id=task.id, job_dir=job_dir, follow_ups=prep.follow_ups)
+                                     task_id=task.id, job_dir=job_dir, follow_ups=prep.follow_ups,
+                                     extra_env=prep.env)
             if run_dir is None:
                 raise RuntimeError(f"runner gave no run.json: {status}")
             exit_reason = json.loads((run_dir / "run.json").read_text()).get("exit_reason")

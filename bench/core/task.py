@@ -29,6 +29,9 @@ class Prepared:
     mcp_servers: dict            # {name: {command, args, env}}
     follow_ups: list[str] = field(default_factory=list)
     state: dict = field(default_factory=dict)    # adapter-private, passed back to score()
+    # Extra environment for the agent process, the same for every method: e.g. a benchmark's tool
+    # runtime first on PATH (DataSpace's Data Workbench). The agent's shell inherits it.
+    env: dict = field(default_factory=dict)
 
 
 class Adapter(Protocol):

@@ -646,3 +646,73 @@ By part, v4.1 solved 50/78 (64.1%) on the test environments and 37/52 (71.2%) on
   - By scale against `codex+anytime`: 8K 3.1×, 16K 3.4×, 128K 3.4×, 256K 2.8×.
   - Median wall clock: 190–327 s, against 60–101 s for `codex+anytime`.
   - There is no equal-budget comparison on LOCA. E5 ran on OfficeQA only.
+
+## E2e: what C1 and C4 each add on LOCA (E3 Control 2 and the C4 ablation)
+
+*Plan recorded 2026-11-18 20:20 UTC, before the run started at 20:22. Results are added below it.*
+
+- **Why:**
+  - ATTRIBUTION_REPORT.md reads the existing runs as follows: v4.1's gains come from C1's
+    epistemic state, through the design call and the stop gate's checks against that state.
+    C4's own parts showed no measurable effect.
+  - That reading rests on older versions (E2, E2c) and on OfficeQA's one-run ablations. None of
+    those comparisons is significant.
+  - E3's Control 2 (`compass−epistemic` against `compass`) could not be tested in E2, because C1
+    was never used there. v4.1 does use it on LOCA: the every-cell-terminal notice fired in 122
+    of 130 runs, and there were 29 settle blocks.
+- **Data:** E2d's 130 environments, as clones of the same cached builds: `e2e_loca_test`, the 78
+  test environments (8K/256K, states 0–2); and `e2e_loca_fresh`, the 52 fresh ones (16K/128K,
+  states 1–2). All 130 cache `.lock` files open, and no cache file is offloaded.
+- **Methods:** one run each, interleaved per environment, same settings as E2d. The seed label is 2.
+  - **`compass`:** v4.1 again, as the same-day reference. It also repeats E2d's run.
+  - **`compass-noepistemic`:** C1 off, C4 on.
+    - Off: the design call, the epistemic cells, `mark` and `gaps`.
+    - On: C4's stop gate. Only its withhold check can fire, since the others read C1's state.
+    - Also on: the time-based notices and the deadline fallback.
+  - **`compass-nobudget`:** C4 off, C1 on.
+    - Off: the stop gate and C4's finalization notices. The base's plain 80% / 95% time notices
+      remain.
+    - Kept: the deadline fallback.
+- **Code:**
+  - compass/ `4f589d1862b8e8d0`, recomputed before launch. compass/ is not changed while the run
+    is in progress.
+  - Harness fingerprint (`bench/core/`, `bench/codexrun/` and the LOCA adapter files):
+    `c3a47db990e732b0`.
+  - The LOCA adapter is unchanged since E2d. `bench/core/` and `bench/codexrun/` differ from E2d's
+    (commit 645969d) only by DataSpace's environment plumbing, which is inactive for LOCA.
+- **Planned comparisons** (all 130 environments, exact McNemar, Holm over the two; Δ with a cluster
+  bootstrap over task classes, as in E2d):
+  1. `compass` vs `compass-noepistemic` (E3 Control 2: what C1 adds, given C4);
+  2. `compass` vs `compass-nobudget` (what C4 adds, given C1).
+  - **Control 2's criterion:** `compass` beats `compass-noepistemic` after correction.
+- **Secondary:**
+  - each part and each scale;
+  - today's `compass` against E2d's (a retest: same environments, different day);
+  - each arm against E2d's `codex` and `codex+anytime` (different day);
+  - gate blocks and notices per arm (`bench/analysis/gate_report.py`);
+  - cost.
+- **Expectation:**
+  - **`compass-noepistemic`:** about 10 points below `compass`, near `codex+anytime`'s level
+    (55.4% in E2d). Two earlier results point this way:
+    - E2c: v3 led itself without the design call by +9.6 (10 / 5).
+    - E2: C4 without C1 tied `codex+anytime`.
+  - **`compass-nobudget`:** a few points below `compass` at most, and probably not significant.
+    There were only 29 settle blocks in 130 runs.
+  - **Significance:** a 10-point drop at 130 pairs may or may not survive correction. E2d's
+    +11.5 did (Holm p = 0.014).
+- **Infrastructure rule** (as in E2d and OFFICEQA_SETUP.md §9):
+  - **Re-run without using an attempt:**
+    - a run that failed at start-up or never reached the model;
+    - a run that ended on a service error (HTTP 429 or other).
+  - These are listed with the results.
+  - **Guard:** a script stops each part, and only that part, once two of its runs have ended on a
+    429.
+- **Concurrency:** 3 for the test part and 2 for the fresh part. They run alongside CompLit's E5
+  (COMPLIT_SETUP.md §9, 2 runs).
+- **Analysis:**
+
+  ```bash
+  python3 -m bench.analysis.e1_report results/e2e_loca_test results/e2e_loca_fresh --pair compass-noepistemic:compass --pair compass-nobudget:compass --json results/e2e_summary.json
+  python3 -m bench.analysis.e1_report results/e2d_loca_test results/e2d_loca_fresh results/e2e_loca_test results/e2e_loca_fresh --suffix e2d_loca_test=e2d --suffix e2d_loca_fresh=e2d --pair compass@e2d:compass --pair codex+anytime@e2d:compass-noepistemic --pair codex+anytime@e2d:compass-nobudget
+  python3 -m bench.analysis.gate_report results/e2e_loca_test:compass results/e2e_loca_fresh:compass results/e2e_loca_test:compass-noepistemic results/e2e_loca_fresh:compass-noepistemic results/e2e_loca_test:compass-nobudget results/e2e_loca_fresh:compass-nobudget
+  ```

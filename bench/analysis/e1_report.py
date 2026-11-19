@@ -114,7 +114,7 @@ def pct(k, n):
     return f"{100 * k / n:.1f}" if n else "—"
 
 
-def report(rows: list[dict]) -> tuple[str, dict]:
+def report(rows: list[dict], extra_pairs: list[tuple[str, str]] = ()) -> tuple[str, dict]:
     done = [r for r in rows if r["status"] == "done"]
     not_done = Counter((r["method"], r["status"]) for r in rows if r["status"] not in ("done", "moved"))
     methods = [m for m in ORDER if any(r["method"] == m for r in done)]
@@ -143,7 +143,7 @@ def report(rows: list[dict]) -> tuple[str, dict]:
     L.append("| A → B | scale | pairs | A only | B only | Δ acc. (B−A) | 95% CI (cluster bootstrap) | McNemar p |")
     L.append("|---|---|---|---|---|---|---|---|")
     idx = {(r["task_id"], r["method"]): r for r in done}
-    pairs = list(PAIRS)
+    pairs = list(PAIRS) + [p for p in extra_pairs if p not in PAIRS]
     for m in methods:  # a tagged version: against its untagged self, and the tagged base against it
         if "@" in m:
             base, tag = m.split("@", 1)
@@ -280,8 +280,11 @@ def main(argv=None) -> int:
     ap.add_argument("--json", type=Path)
     ap.add_argument("--suffix", action="append", default=[], metavar="DIRNAME=TAG",
                     help="tag the methods of one experiment folder as method@TAG")
+    ap.add_argument("--pair", action="append", default=[], metavar="A:B",
+                    help="also compare A -> B (e.g. compass-noepistemic:compass)")
     a = ap.parse_args(argv)
-    text, data = report(load(a.exp_dirs, dict(x.split("=", 1) for x in a.suffix)))
+    text, data = report(load(a.exp_dirs, dict(x.split("=", 1) for x in a.suffix)),
+                        [tuple(x.split(":", 1)) for x in a.pair])
     print(text)
     if a.json:
         a.json.write_text(json.dumps(data, indent=1))

@@ -1,0 +1,21 @@
+# E2e on LOCA, part 1 (E3 Control 2 and the C4 ablation), pre-registered in E2_REPORT.md "E2e":
+# COMPASS v4.1 (compass/ 4f589d1862b8e8d0) again, without C1 (`compass-noepistemic`: no design call,
+# no cells) and without C4 (`compass-nobudget`: no stop gate, no finalization notices), on E2d's 78
+# test environments (8K/256K, states 0-2), clones of E2's cached builds (_env_cache symlinked to
+# e2_loca's). All three arms on the same day; seed 2 labels the repeat of E2d's seed-1 run.
+name = "e2e_loca_test"
+benchmark = "loca"
+methods = ["compass", "compass-noepistemic", "compass-nobudget"]
+seeds = [2]
+concurrency = 3
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

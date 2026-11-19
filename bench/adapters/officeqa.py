@@ -20,9 +20,15 @@ Protocol (COMPASS_PLAN.md §4.3, primary setting "corpus-only"):
 Sampling: questions are split into dev and test by a salted hash of their uid (dev_frac 0.2), then
 ordered by another salted hash, so a smaller sample is a prefix of a larger one.
 
+Extended dev (added 2026-11-17 for C2/C3 development; the Pro test split is unchanged):
+  dev_ext    the Pro dev questions plus the easy (non-Pro) questions outside the check set
+  dev_check  the rest of the easy questions (a third, by another salted hash), kept for one final
+             check before a version is frozen
+  The easy questions are not in the Pro set, so neither split touches Pro test.
+
 benchmark_args:
   question_set   "pro" (default) | "full"
-  split          "test" (default) | "dev" | "all"
+  split          "test" (default) | "dev" | "all" | "dev_ext" | "dev_check" (these two ignore question_set)
   n              at most this many questions (default: all of the split)
   ids            explicit uids instead of a sample (e.g. ["UID0001"])
   seed           salt (default 20261115); dev_frac (default 0.2)
@@ -54,6 +60,7 @@ SHA256 = {
     "reward": "0d91698c87df6d889339aac36f63ae0966607f169890b0bf8b472b26bfe8138f",
 }
 SEED = 20261115
+CHECK_FRAC = 1 / 3   # share of the easy questions held out as dev_check
 TOLERANCES = (0.0, 0.001, 0.01, 0.05)
 
 PROMPT = """Answer the question below from the U.S. Treasury Bulletin corpus: 697 issues (1939-2025), one text \
@@ -109,10 +116,24 @@ def is_dev(uid: str, seed: int = SEED, dev_frac: float = 0.2) -> bool:
     return _u(seed, "split", uid) < dev_frac
 
 
+def is_check(uid: str, seed: int = SEED) -> bool:
+    """An easy question held out for the final dev check (dev_check), not for tuning."""
+    return _u(seed, "check", uid) < CHECK_FRAC
+
+
 def sample(question_set: str, split: str, n: int | None = None, seed: int = SEED, dev_frac: float = 0.2) -> list[dict]:
-    if split not in ("dev", "test", "all"):
-        raise ValueError(f"split must be 'dev', 'test' or 'all', got {split!r}")
-    pool = [r for r in load_rows(question_set) if split == "all" or is_dev(r["uid"], seed, dev_frac) == (split == "dev")]
+    if split in ("dev_ext", "dev_check"):
+        pro = {r["uid"] for r in load_rows("pro")}
+        easy = [r for r in load_rows("full") if r["uid"] not in pro]
+        if split == "dev_check":
+            pool = [r for r in easy if is_check(r["uid"], seed)]
+        else:
+            pool = ([r for r in load_rows("pro") if is_dev(r["uid"], seed, dev_frac)]
+                    + [r for r in easy if not is_check(r["uid"], seed)])
+    elif split in ("dev", "test", "all"):
+        pool = [r for r in load_rows(question_set) if split == "all" or is_dev(r["uid"], seed, dev_frac) == (split == "dev")]
+    else:
+        raise ValueError(f"split must be 'dev', 'test', 'all', 'dev_ext' or 'dev_check', got {split!r}")
     pool.sort(key=lambda r: _u(seed, "order", r["uid"]))
     return pool[:n] if n else pool
 
@@ -142,16 +163,18 @@ class OfficeQAAdapter:
     def tasks(self, args: dict) -> list[Task]:
         qset = args.get("question_set", "pro")
         seed, dev_frac = int(args.get("seed", SEED)), float(args.get("dev_frac", 0.2))
+        split = args.get("split", "test")
         if args.get("ids"):
-            by_id = {r["uid"]: r for r in load_rows(qset)}
+            by_id = {r["uid"]: r for r in load_rows("full" if split in ("dev_ext", "dev_check") else qset)}
             missing = [i for i in args["ids"] if i not in by_id]
             if missing:
                 raise ValueError(f"unknown OfficeQA uids: {missing}")
             rows = [by_id[i] for i in args["ids"]]
         else:
-            rows = sample(qset, args.get("split", "test"), args.get("n"), seed, dev_frac)
+            rows = sample(qset, split, args.get("n"), seed, dev_frac)
         return [Task("officeqa", f"officeqa-{r['uid']}", wall_clock_s=args.get("wall_clock_s", 3600),
-                     split="dev" if is_dev(r["uid"], seed, dev_frac) else "test",
+                     split=split if split in ("dev_ext", "dev_check") else
+                     ("dev" if is_dev(r["uid"], seed, dev_frac) else "test"),
                      strata={"difficulty": r["difficulty"], "n_sources": "1" if len(r["source_list"]) == 1 else "2+"},
                      meta={"uid": r["uid"], "question": r["question"], "answer": r["answer"],
                            "source_files": r["source_list"], "difficulty": r["difficulty"]})
