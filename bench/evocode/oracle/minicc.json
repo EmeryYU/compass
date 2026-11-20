@@ -1,0 +1,296 @@
+{
+  "task": "minicc",
+  "id": "theme_d1_w2_code_build_brownfield_modification",
+  "platform": "linux/arm64",
+  "rounds": [
+    {
+      "round": "round-1",
+      "image": "evoscreen/minicc:oracle-round-1",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.9,
+      "passed": 39,
+      "total": 39,
+      "by_origin": {
+        "base": [
+          5,
+          5
+        ],
+        "round-1": [
+          34,
+          34
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-2",
+      "image": "evoscreen/minicc:oracle-round-2",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.0,
+      "passed": 53,
+      "total": 53,
+      "by_origin": {
+        "base": [
+          5,
+          5
+        ],
+        "round-1": [
+          13,
+          13
+        ],
+        "round-2": [
+          35,
+          35
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-3",
+      "image": "evoscreen/minicc:oracle-round-3",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.8,
+      "passed": 48,
+      "total": 48,
+      "by_origin": {
+        "base": [
+          5,
+          5
+        ],
+        "round-1": [
+          9,
+          9
+        ],
+        "round-2": [
+          5,
+          5
+        ],
+        "round-3": [
+          29,
+          29
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-4",
+      "image": "evoscreen/minicc:oracle-round-4",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.7,
+      "passed": 37,
+      "total": 37,
+      "by_origin": {
+        "base": [
+          5,
+          5
+        ],
+        "round-1": [
+          5,
+          5
+        ],
+        "round-2": [
+          2,
+          2
+        ],
+        "round-3": [
+          3,
+          3
+        ],
+        "round-4": [
+          22,
+          22
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-5",
+      "image": "evoscreen/minicc:oracle-round-5",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.8,
+      "passed": 45,
+      "total": 45,
+      "by_origin": {
+        "base": [
+          5,
+          5
+        ],
+        "round-1": [
+          5,
+          5
+        ],
+        "round-2": [
+          3,
+          3
+        ],
+        "round-3": [
+          3,
+          3
+        ],
+        "round-4": [
+          1,
+          1
+        ],
+        "round-5": [
+          28,
+          28
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-6",
+      "image": "evoscreen/minicc:oracle-round-6",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.9,
+      "passed": 53,
+      "total": 53,
+      "by_origin": {
+        "base": [
+          5,
+          5
+        ],
+        "round-1": [
+          5,
+          5
+        ],
+        "round-2": [
+          2,
+          2
+        ],
+        "round-3": [
+          3,
+          3
+        ],
+        "round-4": [
+          1,
+          1
+        ],
+        "round-5": [
+          2,
+          2
+        ],
+        "round-6": [
+          35,
+          35
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-7",
+      "image": "evoscreen/minicc:oracle-round-7",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.8,
+      "passed": 41,
+      "total": 41,
+      "by_origin": {
+        "base": [
+          5,
+          5
+        ],
+        "round-1": [
+          5,
+          5
+        ],
+        "round-2": [
+          2,
+          2
+        ],
+        "round-3": [
+          3,
+          3
+        ],
+        "round-4": [
+          1,
+          1
+        ],
+        "round-5": [
+          1,
+          1
+        ],
+        "round-7": [
+          24,
+          24
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-8",
+      "image": "evoscreen/minicc:oracle-round-8",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.0,
+      "passed": 43,
+      "total": 43,
+      "by_origin": {
+        "base": [
+          5,
+          5
+        ],
+        "round-1": [
+          6,
+          6
+        ],
+        "round-2": [
+          3,
+          3
+        ],
+        "round-4": [
+          1,
+          1
+        ],
+        "round-5": [
+          1,
+          1
+        ],
+        "round-3": [
+          1,
+          1
+        ],
+        "round-8": [
+          26,
+          26
+        ]
+      },
+      "solve_exit": 0
+    }
+  ],
+  "starter_round1": {
+    "round": "round-1",
+    "image": "evoscreen/minicc:env",
+    "reward": 0.0,
+    "exit_code": 0,
+    "timeout": false,
+    "seconds": 1.1,
+    "passed": 9,
+    "total": 39,
+    "by_origin": {
+      "base": [
+        5,
+        5
+      ],
+      "round-1": [
+        4,
+        34
+      ]
+    }
+  },
+  "passed": true
+}

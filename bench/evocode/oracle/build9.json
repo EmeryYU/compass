@@ -1,0 +1,325 @@
+{
+  "task": "build9",
+  "id": "theme_d1_w1_code_build_greenfield_implementation",
+  "platform": "linux/arm64",
+  "rounds": [
+    {
+      "round": "round-1",
+      "image": "evoscreen/build9:oracle-round-1",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 2.1,
+      "passed": 45,
+      "total": 45,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-1": [
+          44,
+          44
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-2",
+      "image": "evoscreen/build9:oracle-round-2",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.9,
+      "passed": 34,
+      "total": 34,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-2": [
+          29,
+          29
+        ],
+        "round-1": [
+          4,
+          4
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-3",
+      "image": "evoscreen/build9:oracle-round-3",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.0,
+      "passed": 32,
+      "total": 32,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-3": [
+          24,
+          24
+        ],
+        "round-2": [
+          3,
+          3
+        ],
+        "round-1": [
+          4,
+          4
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-4",
+      "image": "evoscreen/build9:oracle-round-4",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.1,
+      "passed": 31,
+      "total": 31,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-4": [
+          24,
+          24
+        ],
+        "round-3": [
+          1,
+          1
+        ],
+        "round-1": [
+          2,
+          2
+        ],
+        "round-2": [
+          3,
+          3
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-5",
+      "image": "evoscreen/build9:oracle-round-5",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.0,
+      "passed": 32,
+      "total": 32,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-5": [
+          26,
+          26
+        ],
+        "round-4": [
+          2,
+          2
+        ],
+        "round-3": [
+          1,
+          1
+        ],
+        "round-2": [
+          1,
+          1
+        ],
+        "round-1": [
+          1,
+          1
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-6",
+      "image": "evoscreen/build9:oracle-round-6",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.7,
+      "passed": 27,
+      "total": 27,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-6": [
+          24,
+          24
+        ],
+        "round-4": [
+          1,
+          1
+        ],
+        "round-5": [
+          1,
+          1
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-7",
+      "image": "evoscreen/build9:oracle-round-7",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.6,
+      "passed": 22,
+      "total": 22,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-7": [
+          19,
+          19
+        ],
+        "round-6": [
+          1,
+          1
+        ],
+        "round-5": [
+          1,
+          1
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-8",
+      "image": "evoscreen/build9:oracle-round-8",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.8,
+      "passed": 38,
+      "total": 38,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-8": [
+          28,
+          28
+        ],
+        "round-1": [
+          2,
+          2
+        ],
+        "round-2": [
+          2,
+          2
+        ],
+        "round-6": [
+          1,
+          1
+        ],
+        "round-7": [
+          1,
+          1
+        ],
+        "round-5": [
+          1,
+          1
+        ],
+        "round-4": [
+          1,
+          1
+        ],
+        "round-3": [
+          1,
+          1
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-9",
+      "image": "evoscreen/build9:oracle-round-9",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.8,
+      "passed": 34,
+      "total": 34,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-9": [
+          26,
+          26
+        ],
+        "round-8": [
+          2,
+          2
+        ],
+        "round-7": [
+          1,
+          1
+        ],
+        "round-6": [
+          1,
+          1
+        ],
+        "round-5": [
+          1,
+          1
+        ],
+        "round-4": [
+          1,
+          1
+        ],
+        "round-2": [
+          1,
+          1
+        ]
+      },
+      "solve_exit": 0
+    }
+  ],
+  "starter_round1": {
+    "round": "round-1",
+    "image": "evoscreen/build9:env",
+    "reward": 0.0,
+    "exit_code": 0,
+    "timeout": false,
+    "seconds": 3.6,
+    "passed": 1,
+    "total": 45,
+    "by_origin": {
+      "base": [
+        1,
+        1
+      ],
+      "round-1": [
+        0,
+        44
+      ]
+    }
+  },
+  "passed": true
+}
