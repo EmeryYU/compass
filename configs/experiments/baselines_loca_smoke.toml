@@ -1,0 +1,19 @@
+# Plumbing check for the academic baselines on LOCA (not a result): two cached test environments
+# (Canvas at 8K, WooCommerce at 256K), so tool-schema size and context pressure both show up.
+name = "baselines_loca_smoke"
+benchmark = "loca"
+methods = ["codex+clm", "codex+scroll"]
+seeds = [1]
+concurrency = 2
+max_attempts = 1
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["8k", "256k"]
+tasks = ["CanvasArrangeExamS2LEnv", "WoocommerceStockAlertS2LEnv"]
+states = [0]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

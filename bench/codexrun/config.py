@@ -94,8 +94,13 @@ def model_catalog(model_info_path: Path, *, slug: str, context_window: int, pin:
     info = load_model_info(model_info_path, slug)
     if pin:
         info = pin_model_info(info, context_window)
-    if no_code_only:  # optional `codex-nocode` baseline (tool_mode value unverified)
-        info = dict(info, tool_mode="default")
+    if no_code_only:
+        # Codex without code-only mode (the ADAPT paper's control): task tools are called directly
+        # and their outputs enter the transcript. Codex 0.159's non-code-mode setting is the one its
+        # bundled gpt-5.5 entry has (tool_mode null). With the search tool on, Codex would hide the
+        # MCP tools behind `tool_search`, which gpt-6-luna does not call correctly outside code
+        # mode (smoke run, 2026-11-20), so it is off: every task tool is a direct function.
+        info = dict(info, tool_mode=None, supports_search_tool=False)
     return {"models": [info]}
 
 

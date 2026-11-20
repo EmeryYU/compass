@@ -18,6 +18,8 @@ the same prompt, seed and MCP servers. Only the runner differs:
                    compass-nobudget, compass-nostopgate, compass-noanytime, compass-noautodesign (= the
                    version frozen for E2: no structure design at run start)
   compass@<tag>    a frozen COMPASS version from results/compass_<tag>_pkg (e.g. compass@v4.1)
+  codex+clm        the ADAPT paper's academic baselines on the same official Codex binary, with code-only
+  codex+scroll     mode off (bench/baselines): CLM (Shao et al., 2026) and Scroll (Lin et al., 2026)
 """
 from __future__ import annotations
 
@@ -100,6 +102,12 @@ def build_command(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None
         argv = [sys.executable, "-m", "compass", "run", "--mode", mode, *_common(sh), *tail]
         if ablate:
             argv[6:6] = ["--ablate", ",".join(ablate)]
+        env["PYTHONPATH"] = str(PROJECT)
+        return argv, env
+    if method in ("codex+clm", "codex+scroll"):
+        from bench.baselines.cli import python_for
+        name = method.split("+", 1)[1]
+        argv = [python_for(name), "-m", "bench.baselines", "run", "--method", name, *_common(sh), *tail]
         env["PYTHONPATH"] = str(PROJECT)
         return argv, env
     if method in ("adapt", "adapt+anytime"):

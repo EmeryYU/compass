@@ -34,7 +34,8 @@ python3 -m bench.codexrun run --model gpt-6-luna --context-window 48000 \
 
 Other options: `--reasoning-effort` (default medium), `--follow-up TEXT` (repeatable),
 `--no-continue`, `--enable-multi-agent` (the `codex+multiagent` control), `--no-code-only`
-(the optional `codex-nocode` baseline; its `tool_mode` value is unverified), `--no-relay`.
+(Codex without code-only mode: `tool_mode` null and the search tool off, so every task tool is a
+direct function; the base of `codex+clm` and `codex+scroll`, see `bench/baselines/`), `--no-relay`.
 
 ## What it does
 

@@ -30,14 +30,16 @@ Every method uses the same settings:
 
 ## Results on the test splits
 
-Correct answers, one run per item. DataSpace has two runs per task.
+Correct answers, one run per item. DataSpace has two runs per task. `codex+clm` and `codex+scroll`
+are the ADAPT paper's academic baselines, CLM and Scroll, on the same Codex (added 2026-11-20; see
+[BASELINES_REPORT.md](BASELINES_REPORT.md)). Their comparisons were not pre-registered.
 
-| Benchmark | v4.1 | `codex` | `codex+anytime` | `adapt` | Details |
-|---|---|---|---|---|---|
-| LOCA, 130 environments, 8K–256K | **87/130** | 68 | 72 | — | [E2_REPORT.md](E2_REPORT.md), E2d |
-| OfficeQA Pro, 110 questions, corpus only | **41/110** | 32 | 26 | 34 | [OFFICEQA_SETUP.md](OFFICEQA_SETUP.md) §6 |
-| CompLit, 120 items | **75/120** | 62 | 59 | 64 | [COMPLIT_SETUP.md](COMPLIT_SETUP.md) §8 |
-| DataSpace, 45 tasks × 2 runs | **33/90** | 24/90 | — | — | [DATASPACE_SETUP.md](DATASPACE_SETUP.md) §8 |
+| Benchmark | v4.1 | `codex` | `codex+anytime` | `adapt` | `codex+clm` | `codex+scroll` | Details |
+|---|---|---|---|---|---|---|---|
+| LOCA, 130 environments, 8K–256K | **87/130** | 68 | 72 | — | 44 | 62 | [E2_REPORT.md](E2_REPORT.md), E2d |
+| OfficeQA Pro, 110 questions, corpus only | **41/110** | 32 | 26 | 34 | 35 | 16 | [OFFICEQA_SETUP.md](OFFICEQA_SETUP.md) §6 |
+| CompLit, 120 items | **75/120** | 62 | 59 | 64 | 56 | 63 | [COMPLIT_SETUP.md](COMPLIT_SETUP.md) §8 |
+| DataSpace, 45 tasks × 2 runs | **33/90** | 24/90 | — | — | 29/90 | 25/90 | [DATASPACE_SETUP.md](DATASPACE_SETUP.md) §8 |
 
 **Planned comparisons (exact McNemar, Holm over two):**
 
@@ -64,6 +66,7 @@ On DataSpace, v4.1 against `codex` is a secondary test (sign test, p = 0.049).
 | Path | What it is |
 |---|---|
 | `compass/` | The layer. `runner/` holds the layer and a localhost model proxy. `store/` and `mcp/` hold the store, the context tools and the tool relay. `epistemic/` holds the cells, the design call and the inspection ledger. `finalize/` holds the stop gate and the finalization policy. `hooks/` holds the Codex hooks. `structures/` holds the answer view and the validator. `prompts/` holds the developer instructions. |
+| `bench/baselines/` | The ADAPT paper's academic baselines on production Codex: CLM (`clm.py`) and Scroll (`scroll.py`, `scroll_mcp.py`), each driving its released code through a localhost model proxy. |
 | `bench/codexrun/` | Production Codex: our own runner around the official Codex 0.159.0, with no patches. COMPASS plugs into it through `layer.py`. |
 | `bench/core/` | The task protocol, the method registry (`methods.py`), the SQLite job queue (`scheduler.py`), the experiment runner (`experiment.py`), and `guarded_run*.sh` for restarting after service errors. |
 | `bench/adapters/` | One adapter per benchmark, with its scorer and MCP tool servers: LOCA, OfficeQA Pro, CompLit, DataSpace, and the smoke task. |
@@ -112,6 +115,9 @@ on the same machine. You need:
    - CompLit: [COMPLIT_SETUP.md](COMPLIT_SETUP.md) §1–2;
    - DataSpace: [DATASPACE_SETUP.md](DATASPACE_SETUP.md) §1–2.
 
+5. For `codex+clm` and `codex+scroll`, clone the two releases and make their environment, as
+   [BASELINES_REPORT.md](BASELINES_REPORT.md) §Setup says.
+
 ## Running
 
 **One task with COMPASS:**
@@ -138,8 +144,8 @@ python3 -m bench.core.experiment configs/experiments/e2d_loca_test.toml --dry-ru
 - Results go to `results/<name>/`, with a resumable queue in `jobs.sqlite`. Rerunning the same
   command resumes the queue.
 - Method IDs are listed at the top of `bench/core/methods.py`. They include `codex`,
-  `codex+anytime`, `adapt`, `adapt+anytime`, `compass` and ablations such as
-  `compass-noepistemic`.
+  `codex+anytime`, `adapt`, `adapt+anytime`, `codex+clm`, `codex+scroll`, `compass` and ablations
+  such as `compass-noepistemic`.
 
 **An experiment that restarts itself after service errors:**
 
@@ -178,4 +184,5 @@ python3 -m unittest discover -s tests
 | [COMPLIT_SETUP.md](COMPLIT_SETUP.md) | CompLit: setup, dev rounds, the test run, E5 |
 | [DATASPACE_SETUP.md](DATASPACE_SETUP.md) | DataSpace: setup, dev and the test run |
 | [ATTRIBUTION_REPORT.md](ATTRIBUTION_REPORT.md) | Which component the gains come from |
+| [BASELINES_REPORT.md](BASELINES_REPORT.md) | The academic baselines CLM and Scroll: how they run on Codex, and their results |
 | [OURS_README.md](OURS_README.md) | The ADAPT runner's own README |

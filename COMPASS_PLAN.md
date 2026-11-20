@@ -29,6 +29,9 @@ written. Status notes in italics were added to the experiment table (§4.5) and 
   - **Not run, for lack of data or keys (§8, items 4 and 5):** FQ, WC, WANDR, WebChoreArena and
     DeepSearchQA.
   - WideSearch was dropped on 2026-11-13.
+- **Baselines added afterwards (2026-11-20):** CLM and Scroll, the ADAPT paper's academic
+  baselines, on all four test splits ([BASELINES_REPORT.md](BASELINES_REPORT.md); not
+  pre-registered). v4.1 leads both on every benchmark.
 - **What did not get tested:** no run came near the wall clock, so C4's time-based
   finalization was never exercised (ATTRIBUTION_REPORT.md).
 
@@ -678,5 +681,7 @@ The total is about 5–6 weeks. If the deadline is closer, cut to the **minimal 
 6. **Deadline**, to size the phases and the run budget (course scale vs paper scale, §4.7).
    *Outcome: still open.*
 7. **Optional baselines** (Codex without code-only mode, Scroll, CLM, TREK, DeepSearchQA): include or skip.
-   *Outcome: skipped. The runner supports `codex+multiagent` and Codex without code-only mode
-   (`--no-code-only`), but no experiment used either.*
+   *Outcome: Scroll and CLM were added on 2026-11-20, after the main results, as `codex+scroll` and
+   `codex+clm` on Codex without code-only mode, on all four test splits (BASELINES_REPORT.md; not
+   pre-registered). TREK and DeepSearchQA were skipped, and so was Codex without code-only mode as
+   a baseline of its own.*

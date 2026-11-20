@@ -1,0 +1,16 @@
+# The academic baselines on the 120 CompLit test items (60 standard + 60 unmet), with the settings of
+# complit_test, whose runs they are compared with. All concurrent runs share one arXiv API throttle.
+name = "baselines_complit_test"
+benchmark = "complit"
+methods = ["codex+clm", "codex+scroll"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "test"
+settings = ["standard", "unmet"]
+n_per_setting = 60
+wall_clock_s = 3600
