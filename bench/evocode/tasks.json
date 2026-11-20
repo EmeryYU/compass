@@ -1,0 +1,17 @@
+{
+  "model": "gpt-6-luna",
+  "reasoning_effort": "medium",
+  "screen_arms": ["C-full", "C-48", "A-48"],
+  "bash_timeout_s": 50,
+  "tasks": {
+    "forensics9": {"id": "theme_d10_w10_ml_ai_mlops_forensics_analysis"},
+    "minicc":    {"id": "theme_d1_w2_code_build_brownfield_modification"},
+    "numsim":    {"id": "theme_d11_w2_scientific_numerical_brownfield_modification"},
+    "build9":    {"id": "theme_d1_w1_code_build_greenfield_implementation"},
+    "data9":     {"id": "theme_d5_w5_data_engineering_integration_e2e_wiring"},
+    "mlpipe13":  {"id": "theme_d10_w4_ml_ai_mlops_migration_upgrade__not_1234"},
+    "data13":    {"id": "theme_d5_w1_data_engineering_greenfield_implementation"},
+    "sec15":     {"id": "theme_d9_w11_security_automation_scripting"},
+    "auto7":     {"id": "theme_d12_w1_automation_productivity_greenfield_implementation"}
+  }
+}

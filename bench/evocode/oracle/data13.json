@@ -1,0 +1,337 @@
+{
+  "task": "data13",
+  "id": "theme_d5_w1_data_engineering_greenfield_implementation",
+  "platform": "linux/arm64",
+  "rounds": [
+    {
+      "round": "round-1",
+      "image": "evoscreen/data13:oracle-round-1",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.0,
+      "passed": 23,
+      "total": 23,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-1": [
+          22,
+          22
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-2",
+      "image": "evoscreen/data13:oracle-round-2",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.9,
+      "passed": 19,
+      "total": 19,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-1": [
+          1,
+          1
+        ],
+        "round-2": [
+          17,
+          17
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-3",
+      "image": "evoscreen/data13:oracle-round-3",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.8,
+      "passed": 17,
+      "total": 17,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-2": [
+          1,
+          1
+        ],
+        "round-3": [
+          15,
+          15
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-4",
+      "image": "evoscreen/data13:oracle-round-4",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.4,
+      "passed": 28,
+      "total": 28,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-2": [
+          1,
+          1
+        ],
+        "round-3": [
+          15,
+          15
+        ],
+        "round-4": [
+          11,
+          11
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-5",
+      "image": "evoscreen/data13:oracle-round-5",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.4,
+      "passed": 46,
+      "total": 46,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-2": [
+          1,
+          1
+        ],
+        "round-3": [
+          15,
+          15
+        ],
+        "round-4": [
+          11,
+          11
+        ],
+        "round-5": [
+          18,
+          18
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-6",
+      "image": "evoscreen/data13:oracle-round-6",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 3.2,
+      "passed": 18,
+      "total": 18,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-6": [
+          17,
+          17
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-7",
+      "image": "evoscreen/data13:oracle-round-7",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 3.0,
+      "passed": 27,
+      "total": 27,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-7": [
+          25,
+          25
+        ],
+        "round-6": [
+          1,
+          1
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-8",
+      "image": "evoscreen/data13:oracle-round-8",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 2.4,
+      "passed": 48,
+      "total": 48,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-8": [
+          47,
+          47
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-9",
+      "image": "evoscreen/data13:oracle-round-9",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.0,
+      "passed": 34,
+      "total": 34,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-9": [
+          33,
+          33
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-10",
+      "image": "evoscreen/data13:oracle-round-10",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 0.7,
+      "passed": 20,
+      "total": 20,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-10": [
+          18,
+          18
+        ],
+        "round-9": [
+          1,
+          1
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-11",
+      "image": "evoscreen/data13:oracle-round-11",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.6,
+      "passed": 47,
+      "total": 47,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-11": [
+          46,
+          46
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-12",
+      "image": "evoscreen/data13:oracle-round-12",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.2,
+      "passed": 29,
+      "total": 29,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-12": [
+          28,
+          28
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-13",
+      "image": "evoscreen/data13:oracle-round-13",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.0,
+      "passed": 22,
+      "total": 22,
+      "by_origin": {
+        "base": [
+          1,
+          1
+        ],
+        "round-13": [
+          18,
+          18
+        ],
+        "round-12": [
+          3,
+          3
+        ]
+      },
+      "solve_exit": 0
+    }
+  ],
+  "starter_round1": {
+    "round": "round-1",
+    "image": "evoscreen/data13:env",
+    "reward": 0.0,
+    "exit_code": 1,
+    "timeout": false,
+    "seconds": 0.3,
+    "passed": 0,
+    "total": 1,
+    "by_origin": {
+      "base": [
+        0,
+        1
+      ]
+    }
+  },
+  "passed": true
+}

@@ -1,0 +1,227 @@
+{
+  "task": "auto7",
+  "id": "theme_d12_w1_automation_productivity_greenfield_implementation",
+  "platform": "linux/arm64",
+  "rounds": [
+    {
+      "round": "round-1",
+      "image": "evoscreen/auto7:oracle-round-1",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 5.9,
+      "passed": 81,
+      "total": 81,
+      "by_origin": {
+        "round-1": [
+          81,
+          81
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-2",
+      "image": "evoscreen/auto7:oracle-round-2",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 3.6,
+      "passed": 75,
+      "total": 75,
+      "by_origin": {
+        "round-1": [
+          13,
+          13
+        ],
+        "round-2": [
+          62,
+          62
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-3",
+      "image": "evoscreen/auto7:oracle-round-3",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 7.1,
+      "passed": 178,
+      "total": 178,
+      "by_origin": {
+        "round-1": [
+          14,
+          14
+        ],
+        "round-2": [
+          13,
+          13
+        ],
+        "round-3": [
+          151,
+          151
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-4",
+      "image": "evoscreen/auto7:oracle-round-4",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 2.5,
+      "passed": 103,
+      "total": 103,
+      "by_origin": {
+        "round-1": [
+          6,
+          6
+        ],
+        "round-3": [
+          15,
+          15
+        ],
+        "round-2": [
+          1,
+          1
+        ],
+        "round-4": [
+          81,
+          81
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-5",
+      "image": "evoscreen/auto7:oracle-round-5",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 2.6,
+      "passed": 99,
+      "total": 99,
+      "by_origin": {
+        "round-1": [
+          6,
+          6
+        ],
+        "round-3": [
+          4,
+          4
+        ],
+        "round-2": [
+          1,
+          1
+        ],
+        "round-4": [
+          3,
+          3
+        ],
+        "round-5": [
+          85,
+          85
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-6",
+      "image": "evoscreen/auto7:oracle-round-6",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 2.7,
+      "passed": 70,
+      "total": 70,
+      "by_origin": {
+        "round-1": [
+          4,
+          4
+        ],
+        "round-3": [
+          2,
+          2
+        ],
+        "round-2": [
+          1,
+          1
+        ],
+        "round-4": [
+          2,
+          2
+        ],
+        "round-5": [
+          4,
+          4
+        ],
+        "round-6": [
+          57,
+          57
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-7",
+      "image": "evoscreen/auto7:oracle-round-7",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 3.2,
+      "passed": 111,
+      "total": 111,
+      "by_origin": {
+        "round-1": [
+          4,
+          4
+        ],
+        "round-3": [
+          2,
+          2
+        ],
+        "round-2": [
+          1,
+          1
+        ],
+        "round-4": [
+          2,
+          2
+        ],
+        "round-5": [
+          4,
+          4
+        ],
+        "round-6": [
+          3,
+          3
+        ],
+        "round-7": [
+          95,
+          95
+        ]
+      },
+      "solve_exit": 0
+    }
+  ],
+  "starter_round1": {
+    "round": "round-1",
+    "image": "evoscreen/auto7:env",
+    "reward": 0.0,
+    "exit_code": 0,
+    "timeout": false,
+    "seconds": 0.4,
+    "passed": 0,
+    "total": 1,
+    "by_origin": {
+      "base": [
+        0,
+        1
+      ]
+    }
+  },
+  "passed": true
+}
