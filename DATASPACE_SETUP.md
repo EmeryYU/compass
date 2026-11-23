@@ -320,10 +320,10 @@ a submission-time check, not a tool:
     it.
   - Those 3 jobs and the 3 that were running go back to pending without an attempt.
   - The run restarts at concurrency 2, with the guard stopping it at the second 429.
-- **Interruption (added 04:12 UTC).** The scheduler stopped at about 04:09 UTC, when the
-  controlling session ended. By then 8 jobs had completed normally and are kept. The 2 that were
-  running go back to pending without an attempt. The run was restarted at concurrency 2,
-  detached from the session.
+- **Interruption (added 04:12 UTC).** The scheduler stopped at about 04:09 UTC, when the shell
+  that launched it exited. By then 8 jobs had completed normally and are kept. The 2 that were
+  running go back to pending without an attempt. The run was restarted at concurrency 2, as a
+  detached process.
 
 ### Test results (added 2026-11-18 07:40 UTC)
 

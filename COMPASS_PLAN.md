@@ -7,6 +7,13 @@ organized?" COMPASS answers "what do I know, what am I still missing, and is it 
 continuing to look?" It keeps those answers in the same task data structure that holds the
 values.
 
+*Name update (2026-11-23): the final version keeps the name COMPASS, now expanded as
+**COverage-Mapped Planning with Answer-Sufficiency Stopping**. "Coverage-Mapped Planning" is the
+epistemic state (C1); "Answer-Sufficiency Stopping" is the stop-time check (C4). Sharding (C5, C6)
+was never built, and C4's time-based "anytime" finalization never fired in a test run, because no
+run came near its time limit. The code package, the method IDs and the v4.1 fingerprint keep the
+name `compass`.*
+
 This document was written as the plan, before any code. The plan text below is kept as
 written. Status notes in italics were added to the experiment table (§4.5) and the phase table
 (§6) as the work finished, and §8 now records how each decision turned out. Items marked

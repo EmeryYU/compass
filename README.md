@@ -1,7 +1,8 @@
 # COMPASS
 
-COMPASS is a context-management layer for the Codex CLI. It runs on the official, unmodified
-Codex CLI 0.159.0 and changes only what surrounds the model:
+COMPASS (COverage-Mapped Planning with Answer-Sufficiency Stopping) is a context-management
+layer for the Codex CLI. It runs on the official, unmodified Codex CLI 0.159.0 and changes only
+what surrounds the model:
 - the tools the agent uses to keep what it collects;
 - the compaction prompt;
 - hooks on tool calls and on stopping.

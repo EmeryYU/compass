@@ -118,7 +118,7 @@ prints any sample.
 
 Production Codex (`codex`) on the first 3 standard + 3 unmet dev items, through the harness
 (`python3 -m bench.core.experiment configs/experiments/complit_smoke.toml`), 2026-11-15
-03:12–03:15 UTC (2 min 20 s for all six), concurrency 3, with a LOCA experiment of the other session running alongside.
+03:12–03:15 UTC (2 min 20 s for all six), concurrency 3, with a LOCA experiment running alongside.
 Results are in `results/complit_smoke/` (log: `results/complit_smoke.log`). Regenerate the tables
 with `python3 -m bench.adapters.complit report results/complit_smoke --tasks`.
 
@@ -182,19 +182,20 @@ estimate below scales Codex's CompLit cost by each method's input-token ratio to
 | `compass` (E2 version → v2) | 1.17 → 2.13 | ~95K → ~170K | ~11–20M | ~2–3.4M |
 
 - `complit_test` with all 5 methods (600 runs): about **65–75M input tokens** (three quarters of
-  it cached) and under 1M output tokens. For scale, E1 on LOCA (312 runs) used roughly 100M (from its per-method medians). The
-  3-method version (360 runs) is about 40–50M.
+  it cached) and under 1M output tokens. For scale, E1 on LOCA (312 runs) used roughly 100M
+  (from its per-method medians). The 3-method version (360 runs) is about 40–50M.
 - `complit_dev` (`codex` + `compass`, 40 runs): about 3.5–5M input tokens.
 - **Wall clock is set by arXiv, not the model.** A Codex run made about 2.8 searches, i.e. about 5.7
   API requests, or 17 s of API time at one request per 3 s. If ADAPT and COMPASS search 1.5–2× as
   much, the 600 runs need at least 3–5 h of serialized API time. Expect **about 4–8 h** at
   concurrency 3. Cache hits shorten this, when methods repeat a query or a paper on the same task.
-  Total arXiv traffic is about 4,000–8,000 requests, within arXiv's limit by construction (the throttle).
+  Total arXiv traffic is about 4,000–8,000 requests, within arXiv's limit by construction (the
+  throttle).
 
 ## 6. Proposed experiments (not run)
 
 Two configs, written and validated (`ADAPTER.tasks()` and every method's command build), but
-**not launched**. They share the ChatGPT subscription quota with the other session's experiments.
+**not launched**. They share the ChatGPT subscription quota with the LOCA experiments.
 
 1. **`configs/experiments/complit_dev.toml`**: `codex` + `compass` on the 20 dev items (10 + 10;
    the smoke items are its first 3 + 3), 40 runs. Its purpose is to set and freeze COMPASS's CompLit

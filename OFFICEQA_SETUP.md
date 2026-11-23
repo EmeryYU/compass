@@ -289,7 +289,7 @@ counts as given when it is tagged and is not a non-answer such as "unavailable" 
 *Plan recorded 2026-11-17 00:35 UTC, before either run started. Results are added below it.*
 
 Both runs use the 110 test questions and the same settings as §6. COMPASS is v4.1 (compass/
-`4f589d1862b8e8d0`, recomputed before launch); the harness is as in git commit 645969d. The
+`4f589d1862b8e8d0`, recomputed before launch); the harness is as in git commit e26e312. The
 seed number only labels a repeat; it does not change the question or the prompt.
 
 **E5: equal budget** (`configs/experiments/officeqa_e5.toml`).

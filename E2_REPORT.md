@@ -531,7 +531,7 @@ That is about 2.2× `codex+anytime`'s input at 8K and 2.9× at 256K.
   service drift, out of the planned comparisons.
 - **Code:**
   - compass/ `4f589d1862b8e8d0`, recomputed before launch;
-  - harness as in git commit 645969d, unchanged since the CompLit and OfficeQA test runs.
+  - harness as in git commit e26e312, unchanged since the CompLit and OfficeQA test runs.
 - **Planned comparisons** (all 130 environments, exact McNemar, Holm over these two; Δ with a
   cluster bootstrap over task classes, as in E2b/E2c):
   1. v4.1 vs same-day `codex+anytime`;
@@ -679,7 +679,7 @@ By part, v4.1 solved 50/78 (64.1%) on the test environments and 37/52 (71.2%) on
   - Harness fingerprint (`bench/core/`, `bench/codexrun/` and the LOCA adapter files):
     `c3a47db990e732b0`.
   - The LOCA adapter is unchanged since E2d. `bench/core/` and `bench/codexrun/` differ from E2d's
-    (commit 645969d) only by DataSpace's environment plumbing, which is inactive for LOCA.
+    (commit e26e312) only by DataSpace's environment plumbing, which is inactive for LOCA.
 - **Planned comparisons** (all 130 environments, exact McNemar, Holm over the two; Δ with a cluster
   bootstrap over task classes, as in E2d):
   1. `compass` vs `compass-noepistemic` (E3 Control 2: what C1 adds, given C4);
