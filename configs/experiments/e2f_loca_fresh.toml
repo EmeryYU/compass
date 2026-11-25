@@ -1,0 +1,19 @@
+# E2f on LOCA, part 2: ADAPT and a same-day `codex` on E2d's 52 fresh environments (16K/128K, states
+# 1-2), as clones of E2c's cached builds (_env_cache symlinked to e2c_loca_fresh's). See
+# e2f_loca_test.toml. Not pre-registered. Plan: E2_REPORT.md, "E2f".
+name = "e2f_loca_fresh"
+benchmark = "loca"
+methods = ["adapt", "codex"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

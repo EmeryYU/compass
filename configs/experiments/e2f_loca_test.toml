@@ -1,0 +1,21 @@
+# E2f on LOCA, part 1: ADAPT (`adapt`, stock `ours`) on E2d's 78 test environments (8K/256K, states
+# 0-2), which E2d ran without it, so the v4.1 table has an ADAPT column on LOCA. `codex` runs again on
+# the same day: some LOCA tasks depend on the agent's date, and comparing this `codex` with E2d's
+# shows how far the date moves the baseline. Clones of E2's cached builds (_env_cache symlinked to
+# e2_loca's). Not pre-registered. Plan: E2_REPORT.md, "E2f".
+name = "e2f_loca_test"
+benchmark = "loca"
+methods = ["adapt", "codex"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

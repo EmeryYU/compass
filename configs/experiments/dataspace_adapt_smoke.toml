@@ -1,0 +1,15 @@
+# DataSpace smoke check for ADAPT (2026-11-24): `adapt` on dataspace_smoke's three dev tasks (Chinese
+# without video, English without video, English with video). Checks that ours's codex runs commands
+# without the login shell, so the workbench's tools come first on PATH. Development only.
+name = "dataspace_adapt_smoke"
+benchmark = "dataspace"
+methods = ["adapt"]
+seeds = [1]
+concurrency = 3
+max_attempts = 1
+min_free_gb = 3.0
+prune_codex_db = true
+
+[benchmark_args]
+ids = ["task_35", "task_371", "task_159"]
+wall_clock_s = 3600

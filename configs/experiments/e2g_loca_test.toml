@@ -1,0 +1,24 @@
+# E2g on LOCA, part 1 (equal budget, pre-registered in E2_REPORT.md, "E2g"): `codex+recheck` on E2d's 78
+# test environments (8K/256K, states 0-2), as clones of E2's cached builds (_env_cache symlinked to
+# e2_loca's). After its task turns, Codex gets the same re-check message in the same session until the
+# run has used v4.1's median input tokens per run at that scale in E2d (at most 8 re-checks).
+name = "e2g_loca_test"
+benchmark = "loca"
+methods = ["codex+recheck"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[shared.recheck_targets]
+"loca-8k-" = 687940
+"loca-256k-" = 921084
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

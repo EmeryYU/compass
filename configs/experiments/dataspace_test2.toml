@@ -1,0 +1,16 @@
+# DataSpace test, second batch of baselines: ADAPT (`adapt`, stock `ours`, its bundled codex with the
+# login shell off as for every method here) and `codex+anytime`, on the 45 test tasks, two runs each
+# (the seed only labels the repeat), with the settings of dataspace_test, whose runs they are
+# compared with. Not pre-registered. Plan: DATASPACE_SETUP.md §10.
+name = "dataspace_test2"
+benchmark = "dataspace"
+methods = ["adapt", "codex+anytime"]
+seeds = [1, 2]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "test"
+wall_clock_s = 3600

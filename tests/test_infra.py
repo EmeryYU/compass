@@ -110,11 +110,13 @@ class DiskHelpers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ch = Path(d) / "harness" / "codex_home"
             (ch / "sessions").mkdir(parents=True)
-            for n in ("thread_history_1.sqlite", "thread_history_1.sqlite-wal", "state_5.sqlite"):
+            for n in ("thread_history_1.sqlite", "thread_history_1.sqlite-wal", "state_5.sqlite",
+                      "logs_2.sqlite-shm"):
                 (ch / n).write_bytes(b"x" * 10)
+            (ch / "model_catalog.json").write_text("{}")
             (ch / "sessions" / "rollout.jsonl").write_text("{}\n")
-            self.assertEqual(prune_codex_db(Path(d)), 20)
-            self.assertEqual(sorted(p.name for p in ch.iterdir()), ["sessions", "state_5.sqlite"])
+            self.assertEqual(prune_codex_db(Path(d)), 40)
+            self.assertEqual(sorted(p.name for p in ch.iterdir()), ["model_catalog.json", "sessions"])
             self.assertTrue((ch / "sessions" / "rollout.jsonl").exists())
 
     def test_adapt_gets_git_ceiling(self):

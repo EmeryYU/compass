@@ -33,14 +33,16 @@ Every method uses the same settings:
 
 Correct answers, one run per item. DataSpace has two runs per task. `codex+clm` and `codex+scroll`
 are the ADAPT paper's academic baselines, CLM and Scroll, on the same Codex (added 2026-11-20; see
-[BASELINES_REPORT.md](BASELINES_REPORT.md)). Their comparisons were not pre-registered.
+[BASELINES_REPORT.md](BASELINES_REPORT.md)). Their comparisons were not pre-registered. Nor were
+those of `adapt` on LOCA and of `adapt` and `codex+anytime` on DataSpace (added 2026-11-25; E2_REPORT.md
+E2f, DATASPACE_SETUP.md §10).
 
 | Benchmark | v4.1 | `codex` | `codex+anytime` | `adapt` | `codex+clm` | `codex+scroll` | Details |
 |---|---|---|---|---|---|---|---|
-| LOCA, 130 environments, 8K–256K | **87/130** | 68 | 72 | — | 44 | 62 | [E2_REPORT.md](E2_REPORT.md), E2d |
+| LOCA, 130 environments, 8K–256K | **87/130** | 68 | 72 | 71 | 44 | 62 | [E2_REPORT.md](E2_REPORT.md), E2d and E2f |
 | OfficeQA Pro, 110 questions, corpus only | **41/110** | 32 | 26 | 34 | 35 | 16 | [OFFICEQA_SETUP.md](OFFICEQA_SETUP.md) §6 |
 | CompLit, 120 items | **75/120** | 62 | 59 | 64 | 56 | 63 | [COMPLIT_SETUP.md](COMPLIT_SETUP.md) §8 |
-| DataSpace, 45 tasks × 2 runs | **33/90** | 24/90 | — | — | 29/90 | 25/90 | [DATASPACE_SETUP.md](DATASPACE_SETUP.md) §8 |
+| DataSpace, 45 tasks × 2 runs | **33/90** | 24/90 | 29/90 | 27/90 | 29/90 | 25/90 | [DATASPACE_SETUP.md](DATASPACE_SETUP.md) §8 and §10 |
 
 **Planned comparisons (exact McNemar, Holm over two):**
 
@@ -53,10 +55,14 @@ are the ADAPT paper's academic baselines, CLM and Scroll, on the same Codex (add
 On DataSpace, v4.1 against `codex` is a secondary test (sign test, p = 0.049).
 
 **More experiments:**
-- **When Codex gets at least v4.1's token budget,** spent on a majority vote over repeated runs,
-  v4.1 still leads by:
-  - +5.5 points on OfficeQA (p = 0.29);
-  - +15.0 points on CompLit (p = 0.005).
+- **When Codex gets v4.1's token budget,** v4.1 still leads on all four benchmarks, but the lead is
+  significant only on CompLit:
+  - With a majority vote over repeated runs, v4.1 leads by +5.5 points on OfficeQA (p = 0.29),
+    +15.0 on CompLit (p = 0.005) and +5.6 on DataSpace (sign test p = 0.18;
+    [DATASPACE_SETUP.md](DATASPACE_SETUP.md) §11).
+  - On LOCA, runs cannot be voted on. Codex instead re-checks its work in the same session until
+    it has used v4.1's tokens (0.97× in total). v4.1 leads by +4.6 points, 87 against 81 of 130
+    (p = 0.35; E2g in [E2_REPORT.md](E2_REPORT.md)). What is left of the lead is at 256K.
 - **Which component carries the gain** is answered in
   [ATTRIBUTION_REPORT.md](ATTRIBUTION_REPORT.md):
   - On OfficeQA and CompLit, the gain comes from the epistemic state.
@@ -145,8 +151,8 @@ python3 -m bench.core.experiment configs/experiments/e2d_loca_test.toml --dry-ru
 - Results go to `results/<name>/`, with a resumable queue in `jobs.sqlite`. Rerunning the same
   command resumes the queue.
 - Method IDs are listed at the top of `bench/core/methods.py`. They include `codex`,
-  `codex+anytime`, `adapt`, `adapt+anytime`, `codex+clm`, `codex+scroll`, `compass` and ablations
-  such as `compass-noepistemic`.
+  `codex+anytime`, `adapt`, `adapt+anytime`, `codex+clm`, `codex+scroll`, `codex+recheck` (the
+  equal-budget control of E2g), `compass` and ablations such as `compass-noepistemic`.
 
 **An experiment that restarts itself after service errors:**
 
@@ -180,10 +186,10 @@ python3 -m unittest discover -s tests
 | [PHASE2_REPORT.md](PHASE2_REPORT.md) | The base layer |
 | [PHASE3_REPORT.md](PHASE3_REPORT.md) | The epistemic state and the stop-time check, built on LOCA's dev split |
 | [E1_REPORT.md](E1_REPORT.md) | E1: the best-effort control (`+anytime`) on LOCA |
-| [E2_REPORT.md](E2_REPORT.md) | E2 to E2e: COMPASS on LOCA, through v4.1 and its ablations |
+| [E2_REPORT.md](E2_REPORT.md) | E2 to E2g: COMPASS on LOCA, through v4.1, its ablations, ADAPT and the equal-budget test |
 | [OFFICEQA_SETUP.md](OFFICEQA_SETUP.md) | OfficeQA Pro: setup, dev rounds, the test run, E4 and E5 |
 | [COMPLIT_SETUP.md](COMPLIT_SETUP.md) | CompLit: setup, dev rounds, the test run, E5 |
-| [DATASPACE_SETUP.md](DATASPACE_SETUP.md) | DataSpace: setup, dev and the test run |
+| [DATASPACE_SETUP.md](DATASPACE_SETUP.md) | DataSpace: setup, dev, the test run, ADAPT and E5 |
 | [ATTRIBUTION_REPORT.md](ATTRIBUTION_REPORT.md) | Which component the gains come from |
 | [BASELINES_REPORT.md](BASELINES_REPORT.md) | The academic baselines CLM and Scroll: how they run on Codex, and their results |
 | [OURS_README.md](OURS_README.md) | The ADAPT runner's own README |

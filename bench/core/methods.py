@@ -6,6 +6,10 @@ the same prompt, seed and MCP servers. Only the runner differs:
   codex   production Codex: bench/codexrun on the official, unpatched Codex 0.159.0
   adapt   ADAPT: stock `ours run` (no --model-info-dir; see PHASE0_REPORT.md F3)
   codex+multiagent   fairness control (codexrun --enable-multi-agent)
+  codex+recheck    equal-budget control: `codex`, then the same re-check message in the same session until
+                   the run has used a target number of input tokens (codexrun --recheck-target-input-tokens).
+                   The target comes from the experiment's [shared] recheck_targets, a map from task-id
+                   prefix to tokens (the longest matching prefix wins)
 
   codex+anytime / adapt+anytime   Control 1 ("anytime shell"): the same never-withhold suffix on the
                    prompt for both, plus a finalization grace window at timeout (codexrun: one resumed
@@ -34,6 +38,8 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[2]
 OURS = Path.home() / ".ours" / "bin" / "ours"
 OURS_VERSION = "2026.11.09-166c433f"
+# ADAPT's codex with allow_login_shell = false, for adapters that set CODEXRUN_LOGIN_SHELL=0 (launch()).
+NOLOGIN_CODEX = PROJECT / "bench" / "core" / "codex_nologin.sh"
 GRACE_S = 300
 ABLATIONS = {"epistemic", "budget", "stopgate", "anytime", "autodesign"}
 ANYTIME_SUFFIX = ("\n\nAlways give a best-effort final answer. If some part cannot be completed, answer "
@@ -46,6 +52,15 @@ class Shared:
     reasoning_effort: str = "medium"
     context_window: int = 48000
     lane: str = "subscription"
+    recheck_targets: dict | None = None  # codex+recheck only: {task-id prefix: input tokens}
+
+
+def recheck_target(sh: Shared, task_id: str) -> int:
+    """The input-token target of `codex+recheck` for one task: the longest matching prefix."""
+    hits = [p for p in (sh.recheck_targets or {}) if task_id.startswith(p)]
+    if not hits:
+        raise KeyError(f"codex+recheck: no recheck_targets prefix matches {task_id!r}")
+    return int(sh.recheck_targets[max(hits, key=len)])
 
 
 def _common(sh: Shared) -> list[str]:
@@ -81,10 +96,12 @@ def build_command(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None
         env[LAUNCH_CWD] = str(root)
         return argv, env
     env = dict(os.environ)
-    if method in ("codex", "codex+multiagent", "codex+anytime"):
+    if method in ("codex", "codex+multiagent", "codex+anytime", "codex+recheck"):
         argv = [sys.executable, "-m", "bench.codexrun", "run", *_common(sh), *tail]
         if method == "codex+multiagent":
             argv.append("--enable-multi-agent")
+        if method == "codex+recheck":
+            argv += ["--recheck-target-input-tokens", str(recheck_target(sh, task_id))]
         if method == "codex+anytime":
             argv += ["--timeout-grace-s", str(GRACE_S)]
         env["PYTHONPATH"] = str(PROJECT)
@@ -136,6 +153,20 @@ def launch(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None, mcp_s
                               follow_ups=follow_ups)
     if extra_env:  # the adapter's tool runtime (Prepared.env), identical for every method
         env.update({k: str(v) for k, v in extra_env.items()})
+    if method in ("adapt", "adapt+anytime") and env.get("CODEXRUN_LOGIN_SHELL") == "0":
+        # codexrun turns the login shell off in its config.toml; `ours` has no such setting, so its
+        # own bundled codex is run through a wrapper that adds `-c allow_login_shell=false`. ours
+        # expects codex-code-mode-host next to the codex it is given: link its own copy there.
+        real = OURS.parents[1] / "versions" / OURS_VERSION / "codex" / "bin"
+        wrap = job_dir / "codex_nologin"
+        wrap.mkdir(exist_ok=True)
+        (wrap / "codex").write_text(NOLOGIN_CODEX.read_text())
+        (wrap / "codex").chmod(0o755)
+        host = wrap / "codex-code-mode-host"
+        if not host.is_symlink():
+            host.symlink_to(real / "codex-code-mode-host")
+        argv += ["--codex-bin", str(wrap / "codex")]
+        env["OURS_REAL_CODEX"] = str(real / "codex")
     (job_dir / "command.json").write_text(json.dumps({"argv": argv[:2] + ["…"] + argv[-12:],
                                                       "extra_env": sorted(extra_env or {})}, indent=1))
     # Generous outer timeout: the runners enforce wall_clock_s themselves.

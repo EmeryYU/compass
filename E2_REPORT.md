@@ -25,6 +25,11 @@ these results.
 >   solved by any method.
 >
 > See [E2d](#e2d-results).
+>
+> **Update (E2g, 2026-11-25):** at equal tokens, v4.1's LOCA lead is not significant. Codex that
+> re-checks its work in the same session until it has used v4.1's tokens (0.97× in total) solved
+> 81/130, against v4.1's 87 (pre-registered, p = 0.345). What is left of the lead is at 256K
+> (22 vs 15 of 39). See [E2g](#e2g-results).
 
 **Bottom line.**
 
@@ -829,3 +834,251 @@ By part: test 48 / 48 / 47 of 78; fresh 37 / 35 / 36 of 52 (`compass` / `-noepis
   - The OfficeQA and CompLit evidence is from other benchmarks and stands as it was.
   - A cheaper LOCA configuration without C1 would be a reasonable choice, but that would be a new
     variant chosen after seeing these results. v4.1 stays the final version.
+
+## E2f: ADAPT on LOCA, with a same-day Codex (not pre-registered)
+
+*Recorded 2026-11-25 02:10 UTC. The runs started at 01:21 UTC; no result had been looked at.*
+
+- **Why:** E2d ran v4.1 against `codex` and `codex+anytime` only, so the main table has no ADAPT
+  number on the 130 environments v4.1 was tested on. Some LOCA tasks depend on the date the agent
+  sees, so `codex` runs again on the same day as a reference for how far the date has moved.
+- **Data:** E2d's 130 environments, as clones of the same cached builds: `e2f_loca_test`, the 78
+  test environments (8K/256K, states 0–2, `_env_cache` symlinked to `e2_loca`'s); and
+  `e2f_loca_fresh`, the 52 fresh ones (16K/128K, states 1–2, symlinked to `e2c_loca_fresh`'s).
+- **Methods:** one run each, interleaved, same settings as E2d. The seed label is 1.
+  - `adapt`: stock `ours` 2026.11.09-166c433f, as in E1.
+  - `codex`: the same-day reference.
+- **Code:**
+  - compass/ is not used.
+  - Harness: commit 80a051e, plus two changes inactive for these methods on LOCA: `ours` gets a
+    non-login-shell wrapper only when an adapter sets `CODEXRUN_LOGIN_SHELL=0` (DataSpace,
+    DATASPACE_SETUP.md §10), and `prune_codex_db` now deletes all of Codex's internal SQLite
+    files after scoring, not only thread history.
+  - From about 02:00 UTC, the re-check options for E2g were added to `bench/codexrun/` and
+    `bench/core/methods.py`. They are off unless a run sets them, so E2f's runs do not change.
+- **Comparisons:** not pre-registered, so every p value is secondary and uncorrected (exact
+  McNemar, as in BASELINES_REPORT.md):
+  - v4.1 (E2d) against `adapt`;
+  - `adapt` against the same-day `codex`;
+  - today's `codex` against E2d's (the date check).
+- **Concurrency:** 2 per part. They run alongside the DataSpace batch of DATASPACE_SETUP.md §10.
+- **Analysis:**
+
+  ```bash
+  python3 -m bench.analysis.baselines_report --runs results/e2d_loca_test:compass=v4.1,codex=codex@e2d,codex+anytime --runs results/e2d_loca_fresh:compass=v4.1,codex=codex@e2d,codex+anytime --runs results/e2f_loca_test:adapt,codex --runs results/e2f_loca_fresh:adapt,codex --ref v4.1 --ref codex
+  ```
+
+### E2f results
+
+*Added 2026-11-25 04:03 UTC.* The runs took 01:21 to 04:01 UTC. The analysis command above was run as
+written, plus `e1_report` for the by-scale table. The summary is in `results/e2f_summary.json`.
+
+- **All 260 runs were scored.**
+  - Two `adapt` runs crashed with ADAPT's known `TypeError: unhashable type: 'list'`
+    (PHASE0_REPORT.md F5). As in E1 and E2c, they count as failures.
+  - Two first attempts (16K/128K AcademicWarning, state 1, one per method) failed before any model
+    request: iCloud had offloaded the empty `.lock` files of four cached environments, and they
+    could not be opened (`TimeoutError(60)`), as in E2b. They were replaced with new empty files,
+    and a watcher (`results/fix_offloaded_locks.sh`) replaces any that iCloud offloads later.
+    Under the standing rule, both jobs are scored on their second attempt, the first that reached
+    the model.
+  - There were no service errors.
+
+| Method (130 environments) | 8K | 16K | 128K | 256K | all | median input | withheld |
+|---|---|---|---|---|---|---|---|
+| v4.1 (E2d) | 28/39 | 21/26 | 16/26 | 22/39 | **87 (66.9%)** | 849K | 3.8% |
+| `adapt` | 29/39 | 18/26 | 8/26 | 16/39 | 71 (54.6%) | 388K | 25.4% |
+| `codex`, same day | 23/39 | 18/26 | 12/26 | 16/39 | 69 (53.1%) | 240K | 20.0% |
+| `codex+anytime` (E2d) | 29/39 | 16/26 | 11/26 | 16/39 | 72 (55.4%) | 264K | 23.1% |
+| `codex` (E2d) | 26/39 | 18/26 | 9/26 | 15/39 | 68 (52.3%) | 254K | 30.0% |
+
+**Comparisons** (secondary, uncorrected; exact McNemar over the 130 pairs, Δ with the task-class
+cluster bootstrap):
+
+| | wins / losses | Δ (points) | p |
+|---|---|---|---|
+| v4.1 vs `adapt` | 25 / 9 | +12.3 (+2.3 to +22.0) | 0.009 |
+| `adapt` vs same-day `codex` | 16 / 14 | +1.5 (−6.3 to +9.4) | 0.86 |
+| same-day `codex` vs E2d's `codex` (date check) | 13 / 12 | +0.8 (−6.7 to +7.9) | 1.00 |
+| v4.1 vs same-day `codex` | 29 / 11 | +13.8 (+3.0 to +24.6) | 0.006 |
+
+- **v4.1 leads ADAPT by 12.3 points,** about as much as it leads `codex+anytime` (+11.5) and
+  `codex` (+14.6). The lead is largest at 128K (16 vs 8 of 26, p = 0.021) and 256K (22 vs 16 of 39).
+  At 8K ADAPT is level with v4.1 (29 vs 28).
+- **ADAPT is no better than production Codex on these environments.** It leads at 8K (+15.4
+  points) and trails at 128K (−15.4), and the two cancel out. This matches E1, where ADAPT also
+  stayed below the ADAPT paper's numbers (PHASE1_REPORT.md).
+- **ADAPT retest:** on the 78 test environments, ADAPT solved 45 against 42 in E1 (+3.8 points,
+  p = 0.63).
+- **The date has not moved the baseline.** Today's `codex` solved 69 against E2d's 68, with 13 /
+  12 discordant pairs. E2d's comparisons against v4.1 can stand next to E2f's and E2g's.
+- **Cost:** ADAPT used 1.6× `codex`'s median input tokens (388K against 240K) and about twice its
+  wall clock (102–158 s by scale, against 51–102 s).
+
+## E2g: equal budget on LOCA (pre-registered)
+
+*Plan recorded 2026-11-25 02:10 UTC, before any E2g run started. Results are added below it.*
+
+- **Why:**
+  - On LOCA, v4.1 used 3.2× the input tokens of `codex+anytime` (E2d, median 849K against 264K)
+    and 3.3× those of `codex`.
+  - The equal-budget test of OfficeQA and CompLit, a majority vote over repeated Codex runs, does
+    not apply here. LOCA scores the state a run leaves in its environment. Each run has its own
+    environment, and there is no single answer to vote on.
+  - So Codex spends the extra budget in the same session instead, by checking its own work again.
+- **Method `codex+recheck`:**
+  - It is `codex` (production Codex, code-only mode, same prompt and tools). After its task turns
+    end, the runner resumes the session with one fixed message:
+
+    > Before you finish, check your work again. Go through every requirement in the original task
+    > one by one, and verify each against the actual files, data or system state you produced, not
+    > your memory of them. Fix anything that is wrong, missing or incomplete. Then give your final
+    > answer in the form the task asks for.
+
+  - It sends the same message again after each re-check turn while all of these hold:
+    - the run's input tokens so far are below the target;
+    - fewer than 8 re-check turns have been sent;
+    - more than 300 s of the 3,600 s wall clock is left;
+    - the last turn completed.
+  - "continue" resumes after a question work as for `codex`. There is no anytime suffix and no
+    grace turn.
+  - Tokens are counted from the rollout's per-request usage records, the same sum the run record
+    reports, cached input included.
+- **Targets:** v4.1's median input tokens per run at each scale in E2d, design call included:
+  8K 687,940; 16K 704,583; 128K 1,023,899; 256K 921,084.
+- **Data:** E2d's 130 environments, as clones of the same cached builds: `e2g_loca_test` (78) and
+  `e2g_loca_fresh` (52), with `_env_cache` symlinked as in E2f. One run each, seed label 1.
+- **Smoke check** (`configs/experiments/recheck_smoke.toml`, three dev environments at 16K, state 0,
+  never used for testing):
+  - every run completed and stopped at its target, after 3 to 6 re-check turns;
+  - the runs used 1.01–1.11× the target;
+  - all three were solved.
+- **Code:**
+  - compass/ is not used.
+  - Harness: commit 80a051e plus the changes listed under E2f and the re-check options:
+    - `bench/codexrun/cli.py`: `--recheck-target-input-tokens`, `--recheck-max` and the fixed
+      message;
+    - `bench/codexrun/record.py`: `input_tokens_so_far`;
+    - `bench/core/methods.py`: `codex+recheck`, whose target comes from the experiment's
+      `[shared.recheck_targets]`.
+  - The LOCA adapter is unchanged since E2d.
+- **Planned comparison** (one test): v4.1 (E2d's `compass` runs) against `codex+recheck`, over the
+  130 environments.
+  - Exact McNemar.
+  - Δ with a cluster bootstrap over task classes, as in E2d.
+- **Secondary:**
+  - `codex+recheck` against the same-day `codex` of E2f: what re-checking adds to Codex;
+  - `codex+recheck` against E2d's `codex+anytime`;
+  - each part and each scale;
+  - re-check turns per run and why each run stopped (target, cap, clock), with
+    `bench/analysis/recheck_report.py`;
+  - tokens against v4.1's, in total and per run;
+  - withheld final messages and timeouts.
+- **Expectation:**
+  - Re-checking should fix some of Codex's omissions and withheld answers. `codex` withheld its
+    final message in 30.0% of E2d's runs, against 3.8% for v4.1. So `codex+recheck` should land
+    above `codex`.
+  - v4.1 led `codex+anytime` by 87 to 72 (p = 0.014).
+    - If re-checking closes most of that gap, v4.1's LOCA lead is mostly a matter of budget.
+    - If it closes little, the lead does not come from spending more tokens alone.
+  - A difference of under about 10 points may not be significant at 130 pairs.
+- **Date:** E2d ran on 2026-11-16 and 2026-11-17, E2g runs from 2026-11-25. E2f's same-day `codex`
+  measures how far the date moves the baseline.
+- **Infrastructure rule** (as in E2e):
+  - A run that failed at start-up, never reached the model, or ended on a service error (HTTP 429
+    or other) is re-run without using an attempt. These are listed with the results.
+  - **Guard:** `bench/core/guarded_run2.sh` stops a part once two of its runs have failed on an
+    infrastructure error, requeues them, waits 10 minutes and restarts.
+- **Concurrency:** 2 per part. Each part starts when the matching E2f part has finished.
+- **Analysis:**
+
+  ```bash
+  python3 -m bench.analysis.baselines_report --runs results/e2d_loca_test:compass=v4.1,codex=codex@e2d,codex+anytime --runs results/e2d_loca_fresh:compass=v4.1,codex=codex@e2d,codex+anytime --runs results/e2f_loca_test:codex --runs results/e2f_loca_fresh:codex --runs results/e2g_loca_test:codex+recheck --runs results/e2g_loca_fresh:codex+recheck --ref v4.1 --ref codex+recheck
+  python3 -m bench.analysis.e1_report results/e2d_loca_test results/e2d_loca_fresh results/e2g_loca_test results/e2g_loca_fresh --pair codex+recheck:compass --json results/e2g_summary.json
+  python3 -m bench.analysis.recheck_report results/e2g_loca_test results/e2g_loca_fresh --v41 results/e2d_loca_test:compass --v41 results/e2d_loca_fresh:compass
+  ```
+
+  The first gives the exact McNemar test, the second the cluster-bootstrap Δ.
+
+### E2g results
+
+*Added 2026-11-25 07:11 UTC.* The runs took 03:22 to 07:08 UTC. The three analysis commands above were
+run as written. Their output is in `results/e2g_baselines_report.txt`, `results/e2g_e1_report.txt`
+and `results/e2g_recheck_report.txt`, and the summary in `results/e2g_summary.json`. Two more
+`e1_report` runs give the cluster-bootstrap Δ of the secondary pairs (commands at the end).
+
+- **All 130 runs were scored, each on its first counted attempt.** Every run completed, and none
+  timed out.
+- **Infrastructure re-runs,** none using an attempt. The guard stopped the fresh part at 03:54 and
+  04:22 UTC and the test part at 04:09.
+  - Seven runs ended on HTTP 429 (`exceeded retry limit, last status: 429 Too Many Requests`), one
+    of them twice:
+    - 16K AcademicWarning state 1, NhlB2bAnalysis state 2, UpdateMaterialInventory state 2 (twice),
+      WoocommerceNewWelcome states 1 and 2;
+    - 8K CanvasListTest states 0 and 2.
+  - Five runs were cut off when the guard stopped a part: 16K PayableInvoiceChecker states 1 and 2,
+    16K WoocommerceStockAlert state 1, 8K CanvasListTest state 1 and 8K CourseAssistant state 0.
+  - No scored run shows a 429, a reconnect or a stream error. No run failed on an offloaded
+    `.lock` file.
+
+**The re-check loop:**
+
+| Scale | runs | re-checks per run (median, max) | stopped at target / at the cap of 8 / on the clock | median input / target | input vs v4.1 (total) |
+|---|---|---|---|---|---|
+| 8K | 39 | 6, 8 | 33 / 6 / 0 | 1.05 | 1.04× |
+| 16K | 26 | 5, 8 | 22 / 4 / 0 | 1.07 | 0.97× |
+| 128K | 26 | 6, 8 | 20 / 6 / 0 | 1.07 | 0.99× |
+| 256K | 39 | 6, 8 | 29 / 10 / 0 | 1.06 | 0.90× |
+| all | 130 | | 104 / 26 / 0 | | **0.97×** |
+
+In total, `codex+recheck` used 114.0M input tokens against v4.1's 117.7M. The median per run was
+814K against 849K.
+
+| Method (130 environments) | 8K | 16K | 128K | 256K | all | median input | withheld |
+|---|---|---|---|---|---|---|---|
+| v4.1 (E2d) | 28/39 | 21/26 | 16/26 | 22/39 | **87 (66.9%)** | 849K | 3.8% |
+| `codex+recheck` | 32/39 | 20/26 | 14/26 | 15/39 | 81 (62.3%) | 814K | 14.6% |
+| `codex`, same day (E2f) | 23/39 | 18/26 | 12/26 | 16/39 | 69 (53.1%) | 240K | 20.0% |
+| `codex+anytime` (E2d) | 29/39 | 16/26 | 11/26 | 16/39 | 72 (55.4%) | 264K | 23.1% |
+
+**Planned comparison:** v4.1 against `codex+recheck`, 17 wins and 11 losses. Δ = +4.6 points
+(cluster bootstrap −4.6 to +13.3), exact McNemar p = 0.345. **Not significant.**
+
+**Secondary comparisons** (uncorrected; exact McNemar, Δ with the task-class cluster bootstrap):
+
+| | wins / losses | Δ (points) | p |
+|---|---|---|---|
+| `codex+recheck` vs same-day `codex` | 24 / 12 | +9.2 (+0.0 to +18.9) | 0.065 |
+| `codex+recheck` vs `codex+anytime` (E2d) | 19 / 10 | +6.9 (−1.5 to +15.8) | 0.136 |
+| v4.1 vs `codex+recheck`, test part (8K/256K, 78) | 9 / 6 | +3.8 (50 vs 47) | 0.61 |
+| v4.1 vs `codex+recheck`, fresh part (16K/128K, 52) | 8 / 5 | +5.8 (37 vs 34) | 0.58 |
+| v4.1 vs `codex+recheck` at 8K | 2 / 6 | −10.3 (−30.8 to +5.1) | 0.29 |
+| at 16K | 3 / 2 | +3.8 (−15.4 to +23.1) | 1.00 |
+| at 128K | 5 / 3 | +7.7 (−7.7 to +23.1) | 0.73 |
+| at 256K | 7 / 0 | +17.9 (+7.7 to +30.8) | 0.016 |
+
+- **At equal tokens, v4.1's lead on LOCA is not significant.** With 0.97× v4.1's tokens,
+  `codex+recheck` solved 81 against 87. Re-checking closed 9 of the 15 environments between
+  `codex+anytime` and v4.1, and the lead fell from +11.5 points to +4.6. By the plan's expectation,
+  most of v4.1's LOCA lead over Codex is a matter of budget.
+- **What is left of the lead is at 256K.** There v4.1 solved 22 of 39 against 15, with 7 wins and no
+  losses (p = 0.016, secondary and uncorrected). At 256K, re-checking added nothing to Codex: 15
+  against the same-day `codex`'s 16. At 8K, `codex+recheck` solved the most of any method, 32
+  against v4.1's 28.
+  - At 256K, `codex+recheck` used 0.90× v4.1's tokens in total. That is because 10 of its 39 runs
+    used all 8 re-checks at 0.70–0.92× the target.
+  - This shortfall does not explain the gap. Nine of those 10 runs had the same outcome as v4.1's;
+    7 were on task classes that none of the four methods above solves at 256K. Only one of v4.1's 7 wins (CourseAssistant,
+    state 0) was a capped run.
+- **Re-checking helps Codex, mostly at small scale.** It gained +9.2 points over the same-day
+  `codex` (p = 0.065). The gain is largest at 8K, +23.1 points (10 wins, 1 loss). Re-checking cut
+  withheld final messages from 20.0% to 14.6%, still about four times v4.1's 3.8%.
+- **Cost:** `codex+recheck` took about as long as v4.1 (median 252 s against 249 s) and wrote more
+  output tokens (median 8–17K per run by scale, against 5–12K).
+
+Secondary pairs:
+
+```bash
+python3 -m bench.analysis.e1_report results/e2f_loca_test results/e2f_loca_fresh results/e2g_loca_test results/e2g_loca_fresh --pair codex:codex+recheck
+python3 -m bench.analysis.e1_report results/e2d_loca_test results/e2d_loca_fresh results/e2g_loca_test results/e2g_loca_fresh --pair codex+anytime:codex+recheck
+```

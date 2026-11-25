@@ -33,6 +33,13 @@ HARNESS_NAME = "codex-production"
 MAX_CONTINUES = 3
 FINALIZE_MESSAGE = ("Time is up for this task. Give your final answer now, in the format the task asks for, "
                     "from what you have. State plainly anything that is missing; do not start new work.")
+# Equal-budget control `codex+recheck` (E2_REPORT.md, E2g): after the task's turns, the same fixed message
+# is sent again and again until the run has used a target number of input tokens.
+RECHECK_MESSAGE = ("Before you finish, check your work again. Go through every requirement in the original task "
+                   "one by one, and verify each against the actual files, data or system state you produced, not "
+                   "your memory of them. Fix anything that is wrong, missing or incomplete. Then give your final "
+                   "answer in the form the task asks for.")
+RECHECK_MIN_LEFT_S = 300  # no new re-check turn with less than this much wall clock left
 
 
 def sha256(path: Path) -> str:
@@ -93,6 +100,10 @@ def parse(argv):
     r.add_argument("--snapshot-every-s", type=float, default=30.0)
     r.add_argument("--timeout-grace-s", type=float, default=0.0,
                    help="anytime shell: after a timeout, resume once for up to this long and ask for the final answer")
+    r.add_argument("--recheck-target-input-tokens", type=int, default=0,
+                   help="equal-budget control: after the task's turns, resume with RECHECK_MESSAGE until the run "
+                        "has used this many input tokens (0: off)")
+    r.add_argument("--recheck-max", type=int, default=8, help="at most this many re-check turns")
     f = sub.add_parser("fetch-model-info",
                        help="freeze the model info that the official Codex itself fetches for this login")
     f.add_argument("slug")
@@ -193,13 +204,18 @@ def run(a, layer: Layer | None = None) -> int:
         invocations.append(("prompt", inv))
         status, detail = driver.classify(inv, err)
         queue = list(a.follow_up)
-        continues = 0
+        continues = rechecks = 0
         while status == "completed" and inv.thread_id:
             if not a.no_continue and continues < MAX_CONTINUES and driver.ends_with_question(inv.last_message):
                 msg, kind = "continue", "continue"
                 continues += 1
             elif queue:
                 msg, kind = queue.pop(0), "follow_up"
+            elif (a.recheck_target_input_tokens > 0 and rechecks < a.recheck_max
+                  and deadline - time.time() > RECHECK_MIN_LEFT_S
+                  and record.input_tokens_so_far(home) < a.recheck_target_input_tokens):
+                msg, kind = RECHECK_MESSAGE, "recheck"
+                rechecks += 1
             else:
                 break
             snap.commit(f"before {kind}")
@@ -245,6 +261,8 @@ def run(a, layer: Layer | None = None) -> int:
                      "wall_clock_s": a.wall_clock_s, "runs_root": str(a.runs_root),
                      "multi_agent": a.enable_multi_agent, "code_only": not a.no_code_only,
                      "continue_on_question": not a.no_continue, "timeout_grace_s": a.timeout_grace_s,
+                     **({"recheck_target_input_tokens": a.recheck_target_input_tokens,
+                         "recheck_max": a.recheck_max} if a.recheck_target_input_tokens else {}),
                      "login_shell": LOGIN_SHELL()},
         "code": {"runner": layer.runner, "source_sha256_16": source_digest()},
         "mcp_servers": list(servers),

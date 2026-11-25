@@ -31,6 +31,23 @@ def find_rollouts(codex_home: Path) -> list[Path]:
     return sorted(Path(p) for p in glob.glob(str(codex_home / "sessions" / "**" / "*.jsonl"), recursive=True))
 
 
+def input_tokens_so_far(codex_home: Path) -> int:
+    """Input tokens of every model request so far, from the rollouts' token_usage_record entries:
+    the same sum convert() reports as usage.input_tokens at the end of the run."""
+    n = 0
+    for p in find_rollouts(codex_home):
+        for line in open(p):
+            if '"token_usage_record"' not in line:
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("type") == "token_usage_record":
+                n += int(((r.get("payload") or {}).get("usage") or {}).get("input_tokens") or 0)
+    return n
+
+
 def _write(d: Path, name: str, data) -> None:
     d.mkdir(parents=True, exist_ok=True)
     p = d / name

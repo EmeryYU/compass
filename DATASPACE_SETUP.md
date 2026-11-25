@@ -398,3 +398,176 @@ a submission-time check, not a tool:
   - These are `compass-noviews` runs. With C2/C3 off, no index is built, no check runs, and the
     stop gate gets no check message, so the arm behaves exactly as v4.1 (checked against the code
     diff).
+
+## 10. ADAPT and `codex+anytime` on the test split (not pre-registered)
+
+*Recorded 2026-11-25 02:10 UTC. The runs started at 01:21 UTC; no result had been looked at.*
+
+- **Why:** the test run of §8 had no ADAPT and no `codex+anytime` arm.
+- **ADAPT is now wired up** (§4's caveat):
+  - `ours` has no setting for the login shell. When an adapter sets `CODEXRUN_LOGIN_SHELL=0`,
+    `bench/core/methods.py` therefore runs ADAPT's own bundled Codex through a wrapper,
+    `bench/core/codex_nologin.sh`, which adds `-c allow_login_shell=false`. codexrun's runs get
+    the same setting through their config.toml.
+  - `ours run --codex-bin` checks two things, so the wrapper is prepared per job:
+    - that the binary has the `CODEX_CODE_MODE_STORE_LOAD` switch. The wrapper runs ADAPT's own
+      binary, which has it, and names the switch in a comment, so the check passes.
+    - that `codex-code-mode-host` sits next to it. The job folder gets a link to ADAPT's own copy.
+  - Smoke check (`configs/experiments/dataspace_adapt_smoke.toml`, the three tasks of §5):
+    - all three runs completed and two were solved;
+    - every shell command ran as `/bin/bash -c`, without the login profile.
+- **Runs** (`configs/experiments/dataspace_test2.toml`): `adapt` and `codex+anytime` on the 45 test
+  tasks, two runs each (seeds 1–2), with §8's settings. Concurrency 2.
+- **Code:** the DataSpace adapter and its tool manifest are byte-identical to §8's.
+  - For `codex+anytime` the code path is §8's `codex` plus the anytime suffix and grace turn.
+  - Since §8, `bench/` changed only in ways inactive for these methods: the corroboration plumbing
+    of branch `c2c3-dataspace` is not on main, and the options for code-only mode and re-checking
+    are off.
+- **Comparisons:** not pre-registered. v4.1 (§8's `compass-noviews` runs) and §8's `codex` against
+  each new arm. Secondary and uncorrected (exact McNemar over the 90 task-run pairs), as in
+  BASELINES_REPORT.md.
+- **Analysis:**
+
+  ```bash
+  python3 -m bench.analysis.baselines_report --runs results/dataspace_test:compass-noviews=v4.1,codex --runs results/dataspace_test2:adapt,codex+anytime --ref v4.1 --ref codex
+  ```
+
+### Results (added 2026-11-25 02:52 UTC)
+
+- **Run:** 01:21–02:48 UTC. All 180 runs were scored on their first attempt.
+  - Two `adapt` runs (task_123 and task_18, seed 2) were re-run without using an attempt, under
+    the infrastructure rule. At 02:40–02:41 UTC, `ours`'s start-up fetch of the model list failed
+    ("answered 200 without a models list"), so they never reached the model. Every `adapt` run
+    after them started normally. The guard's patterns do not include this message, so they were
+    requeued by hand. Both are listed in `results/infra_requeue.log`.
+  - Every run completed; none timed out or crashed.
+- **Audit:** no run mentioned the answer files. One `adapt` run wrote no deliverable.
+- **Summary file:** `results/dataspace_test2_summary.json`.
+
+| Method | correct, runs 1 / 2 (of 45) | all (of 90) | median wall | median input | total input |
+|---|---|---|---|---|---|
+| v4.1 (§8, `compass-noviews`) | 15 / 18 | **33** | 87 s | 283K | 35.0M |
+| `codex+anytime` | 17 / 12 | 29 | 41 s | 98K | 11.6M |
+| `adapt` | 16 / 11 | 27 | 56 s | 92K | 11.5M |
+| `codex` (§8) | 11 / 13 | 24 | 39 s | 102K | 12.4M |
+
+**Comparisons** (secondary, uncorrected; tasks better / worse with the sign test, and the 90 pooled
+pairs with exact McNemar):
+
+| | tasks | sign test p | pooled pairs | Δ (points) | McNemar p |
+|---|---|---|---|---|---|
+| v4.1 vs `adapt` | 10 / 3 | 0.092 | 12 / 6 | +6.7 (−2.2 to +15.6) | 0.238 |
+| v4.1 vs `codex+anytime` | 9 / 5 | 0.424 | 12 / 8 | +4.4 (−5.6 to +14.4) | 0.503 |
+| `adapt` vs `codex` | 8 / 5 | 0.581 | 9 / 6 | +3.3 | 0.607 |
+| `codex+anytime` vs `codex` | 8 / 3 | 0.227 | 10 / 5 | +5.6 | 0.302 |
+
+- **v4.1 is ahead of both new arms, but neither difference is significant.** It leads ADAPT by
+  6.7 points and `codex+anytime` by 4.4, at about 3× their input tokens.
+- **`codex+anytime` is the strongest baseline here.** Its suffix asks for a best-effort answer
+  and never to withhold one. That makes up about half of v4.1's 10-point lead over `codex`.
+- **ADAPT sits between `codex` and `codex+anytime`,** at about the same cost as `codex` (median
+  92K input tokens per run against 102K).
+- **By stratum** (runs solved): without video, `adapt` 14/48 and `codex+anytime` 16/48; with
+  video, 13/42 each; English 18/56 and 21/56; Chinese 9/34 and 8/34.
+- **Date:** these runs are from 2026-11-25, and §8's from 2026-11-18. DataSpace's tasks do not
+  depend on the date, but drift in the model service cannot be excluded. §11's Codex seeds 3–6
+  give a same-day check on Codex.
+
+## 11. E5: equal budget (pre-registered)
+
+*Plan recorded 2026-11-25 02:10 UTC, before any of its runs started. Results are added below it.*
+
+- **Why:** on §8's test run, v4.1 used 2.8× Codex's input tokens (median 283K against 102K per
+  run). v4.1 against `codex` was a secondary comparison there (33 vs 24 of 90, tasks 13 / 4, sign
+  test p = 0.049).
+- **Runs** (`configs/experiments/dataspace_e5.toml`):
+  - four more `codex` runs per test task, seeds 3–6: 180 runs on the 45 tasks;
+  - §8's settings, prompt and workbench. The seed only labels the repeat.
+  - With §8's seeds 1 and 2, each task has six Codex runs.
+  - v4.1 is not re-run: §8's `compass-noviews` runs are compared.
+- **Votes:** two majority votes of three per task.
+  - Seeds 1, 3, 4 are paired with v4.1's seed 1, and seeds 2, 5, 6 with its seed 2.
+  - Three runs give Codex about 1.1× v4.1's input tokens (from §8's medians). The actual ratio is
+    reported.
+- **Vote rule** (`bench/analysis/dataspace_vote.py`, fixed before the run; the OfficeQA rule of
+  OFFICEQA_SETUP.md §7 applied to tables):
+  - **A run's vote** is its deliverable, `workspace/prediction.csv`. A run without one does not
+    vote.
+  - **Agreement:** two tables agree if the official evaluator, under the task's frozen config,
+    passes each one with the other in place of the gold table.
+  - **Groups:** runs are taken in seed order. Each run joins the first group whose first member it
+    agrees with, or starts a new group.
+  - **Winner:** the largest group. A tie goes to the group with the lowest seed.
+  - **Scoring:** the vote is scored as that group's lowest-seed run was scored. With no vote, it
+    is wrong.
+  - Only the configs are read from the release zip. Comparing two runs needs no gold table.
+- **Check of the script on §8's runs** (before the new runs):
+  - with one seed per vote, it reproduces §8: 33 vs 24, tasks 13 / 4, p = 0.049;
+  - with seeds 1 and 2 in one vote, the two tables agreed on 8 of the 45 tasks.
+- **Planned comparison** (one test, as in §8): per task, the number of the two pairs each side
+  solved (v4.1's runs against the votes); an exact two-sided sign test over the tasks where the
+  counts differ.
+- **Secondary:**
+  - pooled pairs (90) with exact McNemar;
+  - each single Codex seed;
+  - any of the three correct (an oracle bound, not a fair comparison);
+  - how often the runs agree, and how often the vote falls back to the lowest seed;
+  - tokens;
+  - a date check: seeds 1–2 (2026-11-18) against seeds 3–6 (from 2026-11-25), as single runs.
+- **Expectation:**
+  - Codex's tables rarely agree: 8 of 45 tasks for two runs. Most votes will fall back to the
+    lowest seed, so the vote should land close to a single Codex run (24 of 90 for seeds 1–2).
+    This is what happened on OfficeQA (no two answers agreed on 64 of 110 questions).
+  - v4.1's lead may then stay about where it was, at the edge of significance.
+- **Infrastructure rule:** as in §8. A run that never reached the model or ended on a service
+  error (HTTP 429 or other) goes back to pending without using an attempt, and is listed with the
+  results. The guard `bench/core/guarded_run2.sh` stops the run after two such failures, requeues
+  them and restarts after 10 minutes.
+- **Code:** for `codex`, the code path is §8's (see §10).
+- **Concurrency:** 2. The run starts when §10's batch has finished.
+- **Analysis:**
+
+  ```bash
+  python3 -m bench.analysis.dataspace_vote --v41 results/dataspace_test:compass-noviews --codex results/dataspace_test results/dataspace_e5 --groups 1,3,4 2,5,6 --json results/dataspace_e5_summary.json
+  ```
+
+### E5 results (added 2026-11-25 04:43 UTC)
+
+- **Run:** 02:48 to 04:41 UTC. All 180 runs were scored on their first attempt. Every run completed
+  and reached the model, and no scored run contains a 429.
+  - Re-runs under the infrastructure rule, none using an attempt: four bursts of HTTP 429 ("Too
+    Many Requests"), at 03:43, 03:55, 04:06 and 04:22 UTC. Each time the guard stopped the run,
+    requeued the failed and running jobs (5, 4, 4 and 6), and restarted it 10 minutes later. The
+    list is in `results/dataspace_e5_guard.out`.
+- **Analysis:** the command above, as written. The summary is in
+  `results/dataspace_e5_summary.json`.
+
+| | correct (of 90) | input tokens, total | median per pair |
+|---|---|---|---|
+| **v4.1** (§8, one run) | **33** | 35.0M | 283K |
+| **`codex` majority of 3** | **28** | 36.3M (1.04×) | 341K |
+| `codex`, single runs: seeds 1–6 (of 45) | 11, 13, 14, 13, 13, 12 | — | — |
+| `codex`, any of 3 correct (an oracle) | 37 | — | — |
+
+**Planned comparison:** v4.1 against the Codex votes. Tasks better / worse 10 / 4, sign test
+p = 0.180. **Not significant.**
+
+- **Secondary:** pooled pairs 11 / 6, McNemar p = 0.33. Δ = +5.6 points.
+- **At equal budget, Codex closes about half of the gap.**
+  - The vote raised Codex from 24 (seeds 1–2 as single runs) to 28. v4.1's lead fell from +10.0
+    points (p = 0.049, §8) to +5.6.
+  - Against its own seed-1 or seed-2 run, the vote fixed 7 outcomes and broke 3.
+  - The three runs used 1.04× v4.1's input tokens in total, and 1.2× at the median.
+- **The vote helps only where Codex's runs agree, and they mostly do not.**
+  - In 52 of 90 votes all three tables differed, so the vote fell back to the lowest seed. Those
+    votes were right twice.
+  - Where two agreed (23), the agreed table was right 13 times; where all three agreed (15), 13
+    times.
+  - The plan expected the vote to land close to a single run. It came out 4 runs higher, because
+    more tables agreed than the two-run check suggested (38 of 90 votes against 8 of 45 tasks).
+  - This is the OfficeQA pattern. There, Codex's majority of 3 cut v4.1's lead from +8.2 to +5.5
+    points, also not significant (OFFICEQA_SETUP.md §7).
+- **Date check:** seeds 1–2 (2026-11-18) averaged 12.0 of 45 as single runs, seeds 3–6
+  (2026-11-25) 13.0. No sign of drift.
+- **Oracle bound:** in 37 of 90 pairs, one of Codex's three runs was right. As on OfficeQA, Codex
+  often reaches the right table in some run but cannot tell which one.

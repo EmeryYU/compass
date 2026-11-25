@@ -18,12 +18,15 @@ cannot favor one method. Outcomes:
                 later with `experiment CONFIG --rescore`, from the adapter state saved in the job dir
 
 Disk (optional, per experiment): `min_free_gb` pauses new starts while the results volume has less
-free space than that; `prune_codex_db` deletes Codex's own thread_history_*.sqlite files (an internal
-copy of the session; the rollout jsonl the run record is built from is kept) once a job is scored.
+free space than that; `prune_codex_db` deletes Codex's own SQLite databases in the run's codex_home
+(state, logs, memories, queue, goals and thread history: internal state, empty or a copy of the
+session; the rollout jsonl the run record is built from is kept) once a job is scored. Until
+2026-11-24 it deleted only thread_history_*.sqlite.
 """
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sqlite3
 import threading
@@ -225,10 +228,11 @@ class Scheduler:
 
 
 def prune_codex_db(run_dir: Path) -> int:
-    """Delete Codex's thread_history_*.sqlite(-wal/-shm) under run_dir/harness/codex_home. Returns bytes freed."""
+    """Delete Codex's own *.sqlite(-wal/-shm/-journal) files directly in run_dir/harness/codex_home
+    (not below it: sessions/ holds the rollout). Returns bytes freed."""
     freed = 0
-    for f in (Path(run_dir) / "harness" / "codex_home").glob("thread_history_*.sqlite*"):
-        if f.is_file():
+    for f in (Path(run_dir) / "harness" / "codex_home").glob("*.sqlite*"):
+        if f.is_file() and not f.is_symlink() and re.search(r"\.sqlite(-wal|-shm|-journal)?$", f.name):
             freed += f.stat().st_size
             f.unlink()
     return freed

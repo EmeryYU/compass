@@ -1,0 +1,25 @@
+# Smoke check for the equal-budget control `codex+recheck` (2026-11-24) on three LOCA dev environments
+# (16K, state 0; the dev split, never used for testing), clones of P3's cached builds (_env_cache
+# symlinked to p3_loca_dev's). Checks that the re-check turns run, stop at the token target or the
+# cap, and that the token count matches the run record. Development only.
+name = "recheck_smoke"
+benchmark = "loca"
+methods = ["codex+recheck"]
+seeds = [1]
+concurrency = 3
+max_attempts = 1
+min_free_gb = 5.0
+prune_codex_db = true
+
+[shared.recheck_targets]
+"loca-16k-" = 704583
+
+[benchmark_args]
+scales = ["16k"]
+states = [0]
+tasks = ["NhlB2bAnalysisS2LEnv", "PayableInvoiceCheckerS2LEnv", "CourseAssistantS2LEnv"]
+split = "dev"
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200
