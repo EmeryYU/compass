@@ -17,6 +17,11 @@ Ablations (--ablate a,b): epistemic (C1 off), budget (C4 off: no recommendation,
 gate), stopgate (only the stop gate off), anytime (no answer view at timeout), autodesign (no
 structure design at run start: the agent may still declare one, as in the version frozen for E2).
 
+Standalone request management: `--mode passthrough --enable evict,block` runs only the model proxy
+with the two request rewrites below. Evicted requests are kept as text files in
+<run>/compass/requests_text/ and the block names those files; there is no store, no tool and no
+added instruction. One model call per evicted request quotes its standing rules, as in full mode.
+
 Opt-in components (--enable a,b): evict (the requests of turns that have ended are replaced in the
 window by a pointer to their stored text; compass/runner/evict.py). Off by default, so runs
 without the flag are the method as evaluated before.
@@ -50,7 +55,11 @@ class CompassLayer(Layer):
         assert not unknown, f"unknown --enable component(s): {sorted(unknown)}"
         assert not ({"rules", "block"} & set(enable or ())) or "evict" in enable, "--enable rules/block needs evict"
         assert not {"rules", "block"} <= set(enable or ()), "--enable takes rules or block, not both"
-        self.enable = set(enable or ()) if mode != "passthrough" else set()
+        # Standalone request management: mode passthrough with evict,block. Nothing of COMPASS but the
+        # model proxy runs; evicted requests are kept as text files (no store, no tools, no instructions).
+        assert mode != "passthrough" or not enable or set(enable) == {"evict", "block"}, \
+            "mode passthrough takes --enable evict,block or nothing"
+        self.enable = set(enable or ())
         self.prompts = list(prompts or ([task] if task else []))
         self._evict_lock = threading.Lock()
         self._evicted: set[int] = set()
@@ -93,7 +102,7 @@ class CompassLayer(Layer):
     # -- config ---------------------------------------------------------------------------
     def configure(self, conf: dict, *, home: Path, run_dir: Path, workspace: Path) -> None:
         self.proxy = ModelProxy(run_dir / "requests", self.login,
-                                transform=None if self.mode == "passthrough" else self._transform)
+                                transform=self._transform if (self.mode != "passthrough" or self.enable) else None)
         base_url = self._base_url = self.proxy.start()
         self.model = self.model or conf.get("model")
         conf["model_provider"] = "compass"
@@ -179,6 +188,7 @@ class CompassLayer(Layer):
         if "evict" not in self.enable or not self.state_dir:
             return None
         from . import evict
+        files = self.state_dir / "requests_text" if self.mode == "passthrough" else None
         found, current = evict.locate(req, self.prompts)
         with self._evict_lock:
             if "block" in self.enable:
@@ -198,7 +208,12 @@ class CompassLayer(Layer):
                     for k in fresh:
                         self._extract_rules(k)
                 done = [k for k in fresh if not self._wants_rules or k in self._rules]
-                if done:
+                if done and files:
+                    files.mkdir(parents=True, exist_ok=True)
+                    for k in done:
+                        (files / f"r{k + 1}.md").write_text(self.prompts[k])
+                    self._evicted.update(done)
+                elif done:
                     store = Store(self.state_dir)
                     for k in done:
                         store.put_request(k + 1, self.prompts[k], self._rules.get(k))
@@ -206,8 +221,8 @@ class CompassLayer(Layer):
                     self._evicted.update(done)
             keep = {k for k in old if k not in self._evicted}
             if "block" in self.enable:
-                new_req, _ = evict.evict(req, self.prompts, None, keep, short=True)
-                text = evict.block(self.prompts, current, self._rules, keep)
+                new_req, _ = evict.evict(req, self.prompts, None, keep, short=True, files=files)
+                text = evict.block(self.prompts, current, self._rules, keep, files=files)
                 if text:
                     new_req = evict.insert_block(new_req or req, text)
                     self._block_requests += 1

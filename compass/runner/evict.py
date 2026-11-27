@@ -82,13 +82,20 @@ def pointer(k: int, prompt: str, rules: list[str] | None = None) -> str:
     return text
 
 
-def short_pointer(k: int, prompt: str) -> str:
+def file_of(files, k: int) -> str:
+    """Where request k+1 is kept when there is no store: one text file per request (`files` is the
+    directory). Used by the standalone variant (mode passthrough), which adds no tools."""
+    return f"{files}/r{k + 1}.md"
+
+
+def short_pointer(k: int, prompt: str, files=None) -> str:
     """The line that replaces request k+1 when the block (below) lists it."""
+    where = f"is in the file {file_of(files, k)}" if files else f"is stored at {address(k)}"
     return (f"[compass] Request {k + 1} of this conversation (\"{title_of(prompt)}\") is from an earlier turn that "
-            f"has ended. Its text is stored at {address(k)}; see the list of earlier requests above.")
+            f"has ended. Its text {where}; see the list of earlier requests above.")
 
 
-def block(prompts: list[str], current: int, rules: dict[int, list[str]], keep=frozenset()) -> str:
+def block(prompts: list[str], current: int, rules: dict[int, list[str]], keep=frozenset(), files=None) -> str:
     """Standing rules and the index of the requests before `current`. Requests in `keep` are still
     in the window in full and are not listed."""
     gone = [k for k in range(current) if k not in keep]
@@ -100,6 +107,13 @@ def block(prompts: list[str], current: int, rules: dict[int, list[str]], keep=fr
         L.append("[compass] The user's instructions from earlier requests of this conversation that still apply "
                  "to the current request and to every later one (quoted from those requests):")
         L += [f"- {r} (request {k + 1})" for k, r in quoted]
+    if files:
+        L.append(("" if quoted else "[compass] ") + "Earlier requests of this conversation. Their turns have ended and "
+                 f"their full text was moved out of your context into files in {files} (on the machine this "
+                 "session runs on, outside the project). Read one with your own shell, for example "
+                 f"`cat {files}/r<N>.md`, only when the current request depends on its details:")
+        L += [f"- r{k + 1}.md: \"{title_of(prompts[k])}\" (~{max(1, len(prompts[k]) // 4)} tokens)" for k in gone]
+        return "\n".join(L)
     L.append(("" if quoted else "[compass] ") + "Earlier requests of this conversation. Their turns have ended and "
              "their full text was moved out of your context into the store. Read one with "
              "mcp__compass__ref({\"address\": \"$.requests.r<N>\", \"path\": \"text\"}) only when the current "
@@ -138,7 +152,7 @@ def locate(req: dict, prompts: list[str]) -> tuple[list[tuple[int, int]], int | 
 
 
 def evict(req: dict, prompts: list[str], rules: dict[int, list[str]] | None = None,
-          keep: frozenset[int] | set[int] = frozenset(), short: bool = False) -> tuple[dict | None, list[int]]:
+          keep: frozenset[int] | set[int] = frozenset(), short: bool = False, files=None) -> tuple[dict | None, list[int]]:
     """-> (the rewritten request or None when nothing changes, indices of the evicted requests).
     `rules[k]`: standing rules to keep in request k's pointer. `keep`: requests left in full.
     `short`: the block lists the requests, so the pointer is one short line."""
@@ -149,6 +163,6 @@ def evict(req: dict, prompts: list[str], rules: dict[int, list[str]] | None = No
     items = req["input"]
     new_items = list(items)
     for i, k in old:
-        text = short_pointer(k, prompts[k]) if short else pointer(k, prompts[k], (rules or {}).get(k))
+        text = short_pointer(k, prompts[k], files) if short else pointer(k, prompts[k], (rules or {}).get(k))
         new_items[i] = {**items[i], "content": [{"type": "input_text", "text": text}]}
     return {**req, "input": new_items}, sorted({k for _, k in old})

@@ -216,6 +216,38 @@ class Rules(unittest.TestCase):
             layer._base_url, layer._complete = "http://unused", fake_model(fail=99)
             self.assertIsNone(layer._transform(request(P[0], P[1]), {}))
 
+    def test_standalone_keeps_requests_as_files(self):
+        """Mode passthrough with evict,block: no store and no tool; the block names text files."""
+        with tempfile.TemporaryDirectory() as tmp:
+            layer = CompassLayer(mode="passthrough", login=Path(tmp) / "auth.json", task=P[0],
+                                 enable={"evict", "block"}, prompts=P, model="m")
+            layer.state_dir = Path(tmp)
+            layer._base_url, layer._complete = "http://unused", fake_model()
+            self.assertIsNone(layer._transform(request(P[0]), {}))
+            a = layer._transform(request(P[0], P[1]), {})
+            text = a["input"][1]["content"][0]["text"]
+            f = Path(tmp) / "requests_text" / "r1.md"
+            self.assertEqual(f.read_text(), P[0])                                # the full text is on disk
+            self.assertIn(standing._norm(NOTE), text)                            # the rule stays in the window
+            self.assertIn(str(f.parent), text)
+            self.assertNotIn("mcp__compass__", text)                             # no tool is mentioned
+            self.assertNotIn("$.requests", text)
+            ptr = evict.message_text(a["input"][2])
+            self.assertIn(str(f), ptr)
+            self.assertLess(len(ptr), 400)
+            self.assertFalse((Path(tmp) / "store.sqlite").exists() or list(Path(tmp).glob("*.db")))
+            c = layer._transform(request(P[2]), {})                              # Codex dropped requests 1 and 2
+            text = c["input"][1]["content"][0]["text"]
+            self.assertIn(standing._norm(NOTE), text)
+            self.assertIn("r2.md", text)
+            self.assertEqual((f.parent / "r2.md").read_text(), P[1])
+
+    def test_passthrough_alone_is_unchanged(self):
+        layer = CompassLayer(mode="passthrough", task=P[0], prompts=P, model="m")
+        self.assertEqual(layer.enable, set())
+        with self.assertRaises(AssertionError):
+            CompassLayer(mode="passthrough", task=P[0], prompts=P, enable={"evict"})
+
     def test_rules_need_evict(self):
         with self.assertRaises(AssertionError):
             CompassLayer(mode="full", login=Path("x"), task=P[0], enable={"rules"}, prompts=P)
