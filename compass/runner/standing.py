@@ -88,17 +88,40 @@ def verify(rules: list, text: str) -> tuple[list[str], list[str]]:
     return out, notes
 
 
-def extract(text: str, *, base_url: str, model: str, complete=None, effort: str = "medium") -> dict:
-    """One model call. -> {"rules", "notes", "usage", "latency_s"}; raises when the call fails."""
+DEFINES_PROMPT = """
+
+Also return `defines`: one line that lets the agent tell, from the list of earlier requests alone, whether this
+request is the one that defines something a later request mentions by name. List the names this request
+introduces: flags and options, files, fields, formats, policies, modes, error categories, and named terms or
+cases whose handling it specifies. Names only, comma-separated, copied as written in the request, most
+important first, at most 40 words. No descriptions of behaviour and no values."""
+DEFINES_SCHEMA = {"type": "object", "properties": {**SCHEMA["properties"], "defines": {"type": "string"}},
+                  "required": ["standing", "defines"]}
+MAX_DEFINES_CHARS = 400
+
+
+def clean_defines(raw) -> str:
+    """The `defines` line as one line of bounded length ("" when the reply has none)."""
+    if not isinstance(raw, str):
+        return ""
+    d = _norm(raw)
+    return d if len(d) <= MAX_DEFINES_CHARS else d[:MAX_DEFINES_CHARS].rsplit(",", 1)[0].rstrip() + ", …"
+
+
+def extract(text: str, *, base_url: str, model: str, complete=None, effort: str = "medium",
+            defines: bool = False) -> dict:
+    """One model call. -> {"rules", "notes", "usage", "latency_s"} and, with `defines`, {"defines"}: the
+    names the request introduces, for the list of earlier requests (`--enable index`). Raises when the call fails."""
     from compass import llm
     complete = complete or llm.complete
-    res = complete(base_url, model=model, system=PROMPT.read_text(),
-                   user=f"<request>\n{text.strip()}\n</request>", schema=SCHEMA, schema_name="standing_rules",
-                   effort=effort, purpose="standing")
+    res = complete(base_url, model=model, system=PROMPT.read_text() + (DEFINES_PROMPT if defines else ""),
+                   user=f"<request>\n{text.strip()}\n</request>", schema=DEFINES_SCHEMA if defines else SCHEMA,
+                   schema_name="standing_rules", effort=effort, purpose="standing")
     raw = res["json"].get("standing") if isinstance(res.get("json"), dict) else None
     if not isinstance(raw, list):
         raise ValueError("no `standing` list in the reply")
     rules, notes = verify(raw, text)
     u = res.get("usage") or {}
     return {"rules": rules, "notes": notes, "returned": len(raw), "latency_s": res.get("latency_s"),
+            **({"defines": clean_defines(res["json"].get("defines"))} if defines else {}),
             "usage": {"input_tokens": u.get("input_tokens"), "output_tokens": u.get("output_tokens")}}

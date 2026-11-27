@@ -21,6 +21,10 @@ Standalone request management: `--mode passthrough --enable evict,block` runs on
 with the two request rewrites below. Evicted requests are kept as text files in
 <run>/compass/requests_text/ and the block names those files; there is no store, no tool and no
 added instruction. One model call per evicted request quotes its standing rules, as in full mode.
+`--enable evict,block,index`: the same call also lists the names the request introduces (flags, files,
+fields, terms), and the list of earlier requests shows them after each title. Why (EvoCode data13,
+RM-48, 2026-11-27): in turn 9 the agent needed a case defined in request 3, re-read requests 6-8, and
+could not tell from the title "Deterministic Audit Log" that request 3 was the one.
 
 Opt-in components (--enable a,b): evict (the requests of turns that have ended are replaced in the
 window by a pointer to their stored text; compass/runner/evict.py). Off by default, so runs
@@ -51,14 +55,15 @@ class CompassLayer(Layer):
                  task: str | None = None, model: str | None = None, enable: set[str] | None = None,
                  prompts: list[str] | None = None):
         assert mode in ("passthrough", "base", "full")
-        unknown = set(enable or ()) - {"evict", "rules", "block"}
+        unknown = set(enable or ()) - {"evict", "rules", "block", "index"}
+        assert "index" not in set(enable or ()) or "block" in enable, "--enable index needs block"
         assert not unknown, f"unknown --enable component(s): {sorted(unknown)}"
         assert not ({"rules", "block"} & set(enable or ())) or "evict" in enable, "--enable rules/block needs evict"
         assert not {"rules", "block"} <= set(enable or ()), "--enable takes rules or block, not both"
         # Standalone request management: mode passthrough with evict,block. Nothing of COMPASS but the
         # model proxy runs; evicted requests are kept as text files (no store, no tools, no instructions).
-        assert mode != "passthrough" or not enable or set(enable) == {"evict", "block"}, \
-            "mode passthrough takes --enable evict,block or nothing"
+        assert mode != "passthrough" or not enable or set(enable) in ({"evict", "block"}, {"evict", "block", "index"}), \
+            "mode passthrough takes --enable evict,block[,index] or nothing"
         self.enable = set(enable or ())
         self.prompts = list(prompts or ([task] if task else []))
         self._evict_lock = threading.Lock()
@@ -66,6 +71,7 @@ class CompassLayer(Layer):
         self._evict_requests = 0
         self._rules: dict[int, list[str]] = {}      # request index -> standing rules kept in its pointer
         self._rules_log: list[dict] = []
+        self._defines: dict[int, str] = {}          # request index -> names it introduces (`index`)
         self._rules_failed: dict[int, int] = {}     # request index -> failed extraction calls
         self._current = 0                           # index of the latest request seen in a model request
         self._block_requests = 0
@@ -222,7 +228,7 @@ class CompassLayer(Layer):
             keep = {k for k in old if k not in self._evicted}
             if "block" in self.enable:
                 new_req, _ = evict.evict(req, self.prompts, None, keep, short=True, files=files)
-                text = evict.block(self.prompts, current, self._rules, keep, files=files)
+                text = evict.block(self.prompts, current, self._rules, keep, files=files, defines=self._defines)
                 if text:
                     new_req = evict.insert_block(new_req or req, text)
                     self._block_requests += 1
@@ -240,9 +246,11 @@ class CompassLayer(Layer):
         entry: dict = {"request": k + 1, "t": time.time()}
         try:
             res = standing.extract(self.prompts[k], base_url=self._base_url, model=self.model,
-                                   complete=self._complete)
+                                   complete=self._complete, defines="index" in self.enable)
             self._rules[k] = res["rules"]
-            entry.update(ok=True, rules=len(res["rules"]), returned=res["returned"], notes=res["notes"],
+            if res.get("defines"):
+                self._defines[k] = res["defines"]
+            entry.update(ok=True, defines=res.get("defines"), rules=len(res["rules"]), returned=res["returned"], notes=res["notes"],
                          latency_s=res["latency_s"], usage=res["usage"])
         except Exception as e:
             self._rules_failed[k] = self._rules_failed.get(k, 0) + 1

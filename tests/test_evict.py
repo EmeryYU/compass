@@ -243,6 +243,32 @@ class Rules(unittest.TestCase):
             self.assertIn("r2.md", text)
             self.assertEqual((f.parent / "r2.md").read_text(), P[1])
 
+    def test_index_lists_what_each_request_defines(self):
+        """`index`: the same call returns the names a request introduces; the list shows them."""
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = []
+
+            def model(base_url, *, user, system, schema, **kw):
+                calls.append((system, schema))
+                return {"json": {"standing": [NOTE] if NOTE in user else [],
+                                 "defines": "--audit-log,  textual non-object rejects" if "spec one" in user else "x" * 900},
+                        "usage": {}, "latency_s": 0.1}
+            layer = CompassLayer(mode="passthrough", login=Path(tmp) / "auth.json", task=P[0],
+                                 enable={"evict", "block", "index"}, prompts=P, model="m")
+            layer.state_dir = Path(tmp)
+            layer._base_url, layer._complete = "http://unused", model
+            a = layer._transform(request(P[0], P[1]), {})
+            text = a["input"][1]["content"][0]["text"]
+            self.assertIn('(~', text)
+            self.assertIn("Defines: --audit-log, textual non-object rejects", text)
+            self.assertIn("defines", calls[0][1]["required"])
+            self.assertIn("`defines`", calls[0][0])
+            c = layer._transform(request(P[2]), {})
+            line = [ln for ln in c["input"][1]["content"][0]["text"].splitlines() if ln.startswith("- r2.md")][0]
+            self.assertLess(len(line), 700)                                       # an over-long list is cut
+        with self.assertRaises(AssertionError):
+            CompassLayer(mode="full", task=P[0], prompts=P, enable={"evict", "index"})
+
     def test_passthrough_alone_is_unchanged(self):
         layer = CompassLayer(mode="passthrough", task=P[0], prompts=P, model="m")
         self.assertEqual(layer.enable, set())

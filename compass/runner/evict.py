@@ -96,12 +96,16 @@ def short_pointer(k: int, prompt: str, files=None) -> str:
             f"has ended. Its text {where}; see the list of earlier requests above.")
 
 
-def block(prompts: list[str], current: int, rules: dict[int, list[str]], keep=frozenset(), files=None) -> str:
+def block(prompts: list[str], current: int, rules: dict[int, list[str]], keep=frozenset(), files=None,
+          defines: dict[int, str] | None = None) -> str:
     """Standing rules and the index of the requests before `current`. Requests in `keep` are still
     in the window in full and are not listed."""
     gone = [k for k in range(current) if k not in keep]
     if not gone:
         return ""
+
+    def what(k):   # `--enable index`: the names the request introduces, so a title is not the only clue
+        return f". Defines: {defines[k]}" if defines and defines.get(k) else ""
     L = []
     quoted = [(k, r) for k in gone for r in rules.get(k) or []]
     if quoted:
@@ -113,13 +117,13 @@ def block(prompts: list[str], current: int, rules: dict[int, list[str]], keep=fr
                  f"their full text was moved out of your context into files in {files} (on the machine this "
                  "session runs on, outside the project). Read one with your own shell, for example "
                  f"`cat {files}/r<N>.md`, only when the current request depends on its details:")
-        L += [f"- r{k + 1}.md: \"{title_of(prompts[k])}\" (~{max(1, len(prompts[k]) // 4)} tokens)" for k in gone]
+        L += [f"- r{k + 1}.md: \"{title_of(prompts[k])}\" (~{max(1, len(prompts[k]) // 4)} tokens)" + what(k) for k in gone]
         return "\n".join(L)
     L.append(("" if quoted else "[compass] ") + "Earlier requests of this conversation. Their turns have ended and "
              "their full text was moved out of your context into the store. Read one with "
              "mcp__compass__ref({\"address\": \"$.requests.r<N>\", \"path\": \"text\"}) only when the current "
              "request depends on its details:")
-    L += [f"- {address(k)}: \"{title_of(prompts[k])}\" (~{max(1, len(prompts[k]) // 4)} tokens)" for k in gone]
+    L += [f"- {address(k)}: \"{title_of(prompts[k])}\" (~{max(1, len(prompts[k]) // 4)} tokens)" + what(k) for k in gone]
     return "\n".join(L)
 
 
