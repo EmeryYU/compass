@@ -90,7 +90,8 @@ def file_of(files, k: int) -> str:
 
 def short_pointer(k: int, prompt: str, files=None) -> str:
     """The line that replaces request k+1 when the block (below) lists it."""
-    where = f"is in the file {file_of(files, k)}" if files else f"is stored at {address(k)}"
+    # the directory is named once, in the block; repeating it in every pointer would cost ~100 tokens each
+    where = f"is in the file r{k + 1}.md" if files else f"is stored at {address(k)}"
     return (f"[compass] Request {k + 1} of this conversation (\"{title_of(prompt)}\") is from an earlier turn that "
             f"has ended. Its text {where}; see the list of earlier requests above.")
 

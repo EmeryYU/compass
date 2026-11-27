@@ -233,8 +233,9 @@ class Rules(unittest.TestCase):
             self.assertNotIn("mcp__compass__", text)                             # no tool is mentioned
             self.assertNotIn("$.requests", text)
             ptr = evict.message_text(a["input"][2])
-            self.assertIn(str(f), ptr)
-            self.assertLess(len(ptr), 400)
+            self.assertIn("r1.md", ptr)
+            self.assertNotIn(str(f.parent), ptr)                                 # the directory is named once, in the block
+            self.assertLess(len(ptr), 300)
             self.assertFalse((Path(tmp) / "store.sqlite").exists() or list(Path(tmp).glob("*.db")))
             c = layer._transform(request(P[2]), {})                              # Codex dropped requests 1 and 2
             text = c["input"][1]["content"][0]["text"]
