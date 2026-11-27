@@ -1,0 +1,19 @@
+# `codex-nocode` (pre-registered in BASELINES_REPORT.md, "Codex without code-only mode") on E2c's 52
+# fresh LOCA environments (16K/128K, states 1-2), as clones of E2c's cached builds (_env_cache
+# symlinked to e2c_loca_fresh's), with the settings of E2d. See nocode_loca_test.toml.
+name = "nocode_loca_fresh"
+benchmark = "loca"
+methods = ["codex-nocode"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["16k", "128k"]
+states = [1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

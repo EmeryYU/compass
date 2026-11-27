@@ -6,6 +6,9 @@ the same prompt, seed and MCP servers. Only the runner differs:
   codex   production Codex: bench/codexrun on the official, unpatched Codex 0.159.0
   adapt   ADAPT: stock `ours run` (no --model-info-dir; see PHASE0_REPORT.md F3)
   codex+multiagent   fairness control (codexrun --enable-multi-agent)
+  codex-nocode     Codex without code-only mode (the ADAPT paper's control; codexrun --no-code-only):
+                   task tools are direct functions and their outputs enter the transcript.
+                   Codex's own context management stays on. CLM and Scroll run on this mode
   codex+recheck    equal-budget control: `codex`, then the same re-check message in the same session until
                    the run has used a target number of input tokens (codexrun --recheck-target-input-tokens).
                    The target comes from the experiment's [shared] recheck_targets, a map from task-id
@@ -96,8 +99,10 @@ def build_command(method: str, sh: Shared, *, prompt: str, seed_dir: Path | None
         env[LAUNCH_CWD] = str(root)
         return argv, env
     env = dict(os.environ)
-    if method in ("codex", "codex+multiagent", "codex+anytime", "codex+recheck"):
+    if method in ("codex", "codex+multiagent", "codex+anytime", "codex+recheck", "codex-nocode"):
         argv = [sys.executable, "-m", "bench.codexrun", "run", *_common(sh), *tail]
+        if method == "codex-nocode":
+            argv.append("--no-code-only")
         if method == "codex+multiagent":
             argv.append("--enable-multi-agent")
         if method == "codex+recheck":

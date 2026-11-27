@@ -1,0 +1,15 @@
+# `codex-nocode` (pre-registered in BASELINES_REPORT.md, "Codex without code-only mode") on the 110
+# OfficeQA Pro test questions (corpus only), with the settings of officeqa_test and baselines_officeqa_test.
+name = "nocode_officeqa_test"
+benchmark = "officeqa"
+methods = ["codex-nocode"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+question_set = "pro"
+split = "test"
+wall_clock_s = 3600

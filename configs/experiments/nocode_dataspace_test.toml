@@ -1,0 +1,15 @@
+# `codex-nocode` (pre-registered in BASELINES_REPORT.md, "Codex without code-only mode") on the 45
+# DataSpace test tasks, two runs each (the seed only labels the repeat), with the settings of
+# dataspace_test and baselines_dataspace_test.
+name = "nocode_dataspace_test"
+benchmark = "dataspace"
+methods = ["codex-nocode"]
+seeds = [1, 2]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "test"
+wall_clock_s = 3600

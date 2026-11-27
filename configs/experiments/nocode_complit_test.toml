@@ -1,0 +1,17 @@
+# `codex-nocode` (pre-registered in BASELINES_REPORT.md, "Codex without code-only mode") on the 120
+# CompLit test items (60 standard + 60 unmet), with the settings of complit_test and baselines_complit_test.
+# All concurrent runs share one arXiv API throttle.
+name = "nocode_complit_test"
+benchmark = "complit"
+methods = ["codex-nocode"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "test"
+settings = ["standard", "unmet"]
+n_per_setting = 60
+wall_clock_s = 3600

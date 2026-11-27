@@ -63,6 +63,13 @@ On DataSpace, v4.1 against `codex` is a secondary test (sign test, p = 0.049).
   - On LOCA, runs cannot be voted on. Codex instead re-checks its work in the same session until
     it has used v4.1's tokens (0.97× in total). v4.1 leads by +4.6 points, 87 against 81 of 130
     (p = 0.35; E2g in [E2_REPORT.md](E2_REPORT.md)). What is left of the lead is at 256K.
+- **Codex without code-only mode** (`codex-nocode`, pre-registered; see the last section of
+  [BASELINES_REPORT.md](BASELINES_REPORT.md)) is the base that CLM and Scroll run on:
+  - On LOCA, the mode alone is worth 20.8 points to Codex (69 against 42 of 130, p < 0.001), all
+    of it at 128K and 256K. On the other three benchmarks it is worth −2 to +5 points, none
+    significant.
+  - CLM is level with this base on every benchmark. Scroll leads it by 15.4 points on LOCA
+    (Holm p = 0.003) and nowhere else.
 - **Which component carries the gain** is answered in
   [ATTRIBUTION_REPORT.md](ATTRIBUTION_REPORT.md):
   - On OfficeQA and CompLit, the gain comes from the epistemic state.
@@ -77,7 +84,8 @@ On DataSpace, v4.1 against `codex` is a secondary test (sign test, p = 0.049).
 | `bench/codexrun/` | Production Codex: our own runner around the official Codex 0.159.0, with no patches. COMPASS plugs into it through `layer.py`. |
 | `bench/core/` | The task protocol, the method registry (`methods.py`), the SQLite job queue (`scheduler.py`), the experiment runner (`experiment.py`), and `guarded_run*.sh` for restarting after service errors. |
 | `bench/adapters/` | One adapter per benchmark, with its scorer and MCP tool servers: LOCA, OfficeQA Pro, CompLit, DataSpace, and the smoke task. |
-| `bench/analysis/` | The scripts behind the reports' tables. |
+| `bench/analysis/` | The scripts behind the reports' tables, and `figures.py`, which makes the figures. |
+| `figures/` | The paper's figures (PDF and PNG), the cost table and draft captions; see [figures/README.md](figures/README.md). |
 | `configs/experiments/` | One TOML file per experiment, including every dev round and test run in the reports. |
 | `model_info/` | Model info for `gpt-6-luna`, the same file stock `ours` uses. |
 | `tests/` | Unit tests. They need no network. |
@@ -95,7 +103,7 @@ These are not in git:
 COMPASS runs on macOS on Apple silicon. ADAPT ships only for that platform, so every method runs
 on the same machine. You need:
 - Python 3.12. The layer and the harness use only the standard library. Benchmark tools run in
-  their own environments, which the setup docs describe.
+  their own environments, which the setup docs describe. The figure script also needs matplotlib.
 - npm and curl, to install Codex;
 - a ChatGPT plan that includes Codex.
 
@@ -151,8 +159,8 @@ python3 -m bench.core.experiment configs/experiments/e2d_loca_test.toml --dry-ru
 - Results go to `results/<name>/`, with a resumable queue in `jobs.sqlite`. Rerunning the same
   command resumes the queue.
 - Method IDs are listed at the top of `bench/core/methods.py`. They include `codex`,
-  `codex+anytime`, `adapt`, `adapt+anytime`, `codex+clm`, `codex+scroll`, `codex+recheck` (the
-  equal-budget control of E2g), `compass` and ablations such as `compass-noepistemic`.
+  `codex+anytime`, `adapt`, `adapt+anytime`, `codex+clm`, `codex+scroll`, `codex-nocode` (Codex
+  without code-only mode), `codex+recheck` (the equal-budget control of E2g), `compass` and ablations such as `compass-noepistemic`.
 
 **An experiment that restarts itself after service errors:**
 
@@ -168,7 +176,8 @@ It requeues those runs without using an attempt, as each report's infrastructure
 python3 -m bench.analysis.paired_report results/officeqa_test --planned compass:codex+anytime,compass:codex --strata n_sources --tolerances
 ```
 
-Each report gives the exact command for its tables.
+Each report gives the exact command for its tables. `python3 -m bench.analysis.figures` remakes
+everything in `figures/`.
 
 **Tests:**
 
@@ -191,5 +200,5 @@ python3 -m unittest discover -s tests
 | [COMPLIT_SETUP.md](COMPLIT_SETUP.md) | CompLit: setup, dev rounds, the test run, E5 |
 | [DATASPACE_SETUP.md](DATASPACE_SETUP.md) | DataSpace: setup, dev, the test run, ADAPT and E5 |
 | [ATTRIBUTION_REPORT.md](ATTRIBUTION_REPORT.md) | Which component the gains come from |
-| [BASELINES_REPORT.md](BASELINES_REPORT.md) | The academic baselines CLM and Scroll: how they run on Codex, and their results |
+| [BASELINES_REPORT.md](BASELINES_REPORT.md) | The academic baselines CLM and Scroll: how they run on Codex, and their results; Codex without code-only mode |
 | [OURS_README.md](OURS_README.md) | The ADAPT runner's own README |

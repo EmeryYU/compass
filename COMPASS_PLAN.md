@@ -701,5 +701,8 @@ The total is about 5–6 weeks. If the deadline is closer, cut to the **minimal 
 7. **Optional baselines** (Codex without code-only mode, Scroll, CLM, TREK, DeepSearchQA): include or skip.
    *Outcome: Scroll and CLM were added on 2026-11-20, after the main results, as `codex+scroll` and
    `codex+clm` on Codex without code-only mode, on all four test splits (BASELINES_REPORT.md; not
-   pre-registered). TREK and DeepSearchQA were skipped, and so was Codex without code-only mode as
-   a baseline of its own.*
+   pre-registered). TREK and DeepSearchQA were skipped. Codex without code-only mode was added on
+   2026-11-26 as `codex-nocode`, pre-registered, on the same four splits (BASELINES_REPORT.md). On
+   LOCA the mode alone is worth 20.8 points to Codex, all of it at 128K and 256K. Elsewhere it is
+   worth −2 to +5 points, none significant. CLM is level with this base everywhere, and Scroll leads
+   it only on LOCA.*

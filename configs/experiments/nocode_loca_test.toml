@@ -1,0 +1,20 @@
+# The ADAPT paper's control, Codex without code-only mode (`codex-nocode`; pre-registered in
+# BASELINES_REPORT.md, "Codex without code-only mode"), on E2's 78 LOCA test environments (8K/256K,
+# states 0-2), as clones of E2's cached builds (_env_cache symlinked to e2_loca's), with the settings
+# of E2d. CLM and Scroll run on this mode (baselines_loca_test).
+name = "nocode_loca_test"
+benchmark = "loca"
+methods = ["codex-nocode"]
+seeds = [1]
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+scales = ["8k", "256k"]
+states = [0, 1, 2]
+wall_clock_s = 3600
+cleanup_env_mb = 200
+env_cache = true
+materialize_timeout_s = 7200

@@ -126,6 +126,31 @@ class DiskHelpers(unittest.TestCase):
         self.assertEqual(env["GIT_CEILING_DIRECTORIES"], "/x/runs")
 
 
+class NoCodeMethod(unittest.TestCase):
+    def test_codex_nocode_turns_code_only_off(self):
+        from bench.core.methods import Shared, build_command
+        kw = dict(prompt="p", seed_dir=None, mcp_json=Path("/x/m.json"), wall_clock_s=3600, task_id="t",
+                  runs_root=Path("/x/runs"), follow_ups=[])
+        argv, _ = build_command("codex-nocode", Shared(), **kw)
+        self.assertIn("bench.codexrun", argv)
+        self.assertIn("--no-code-only", argv)
+        plain, _ = build_command("codex", Shared(), **kw)
+        self.assertNotIn("--no-code-only", plain)
+        self.assertEqual([x for x in argv if x != "--no-code-only"], plain)
+
+    def test_no_code_only_catalog(self):
+        from bench.codexrun import config as cfgmod
+        from bench.core.methods import PROJECT
+        info = PROJECT / "model_info" / "gpt-6-luna.json"
+        on = cfgmod.model_catalog(info, slug="gpt-6-luna", context_window=48000)["models"][0]
+        off = cfgmod.model_catalog(info, slug="gpt-6-luna", context_window=48000, no_code_only=True)["models"][0]
+        self.assertEqual(on.get("tool_mode"), "code_mode_only")
+        self.assertIsNone(off["tool_mode"])
+        self.assertFalse(off["supports_search_tool"])
+        self.assertEqual({k: v for k, v in on.items() if k not in ("tool_mode", "supports_search_tool")},
+                         {k: v for k, v in off.items() if k not in ("tool_mode", "supports_search_tool")})
+
+
 class InfraRetry(unittest.TestCase):
     """score['infra'] from an adapter re-queues the job without using an attempt, pausing new starts,
     and gives up (never scored) after MAX_INFRA_RETRIES outage retries."""
