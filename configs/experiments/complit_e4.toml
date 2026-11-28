@@ -1,0 +1,19 @@
+# E4 on CompLit (ablations of COMPASS v4.1), pre-registered in COMPLIT_SETUP.md §10: full COMPASS
+# again (the same-day reference, a second run per item), without the stop gate, without the design
+# call, and with both components off (the base layer only). compass/ as in commit 50b9260 (v4.1,
+# 4f589d1862b8e8d0). Seed 2 only labels the repeat of §8's seed-1 run. 120 items x 4 methods = 480 runs.
+name = "complit_e4"
+benchmark = "complit"
+methods = ["compass", "compass-nostopgate", "compass-noautodesign", "compass-base"]
+seeds = [2]
+# All concurrent CompLit runs share one arXiv API throttle (one request per 3 s), as in complit_test.
+concurrency = 2
+max_attempts = 3
+min_free_gb = 5.0
+prune_codex_db = true
+
+[benchmark_args]
+split = "test"
+settings = ["standard", "unmet"]
+n_per_setting = 60
+wall_clock_s = 3600

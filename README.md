@@ -72,7 +72,11 @@ On DataSpace, v4.1 against `codex` is a secondary test (sign test, p = 0.049).
     (Holm p = 0.003) and nowhere else.
 - **Which component carries the gain** is answered in
   [ATTRIBUTION_REPORT.md](ATTRIBUTION_REPORT.md):
-  - On OfficeQA and CompLit, the gain comes from the epistemic state.
+  - On OfficeQA and CompLit, the gain comes from the epistemic state, through the design call
+    and the stop gate that checks the answer against it.
+  - On CompLit this was tested directly (pre-registered; [COMPLIT_SETUP.md](COMPLIT_SETUP.md)
+    §10). v4.1 solved 76/120, without the stop gate 62, without the design call 56, and with both
+    off 56. All three differences are significant (Holm p ≤ 0.024).
   - On LOCA, removing either component costs 1.5 points, which is not significant.
 
 ## Repository layout
@@ -197,7 +201,7 @@ python3 -m unittest discover -s tests
 | [E1_REPORT.md](E1_REPORT.md) | E1: the best-effort control (`+anytime`) on LOCA |
 | [E2_REPORT.md](E2_REPORT.md) | E2 to E2g: COMPASS on LOCA, through v4.1, its ablations, ADAPT and the equal-budget test |
 | [OFFICEQA_SETUP.md](OFFICEQA_SETUP.md) | OfficeQA Pro: setup, dev rounds, the test run, E4 and E5 |
-| [COMPLIT_SETUP.md](COMPLIT_SETUP.md) | CompLit: setup, dev rounds, the test run, E5 |
+| [COMPLIT_SETUP.md](COMPLIT_SETUP.md) | CompLit: setup, dev rounds, the test run, E5 and E4 |
 | [DATASPACE_SETUP.md](DATASPACE_SETUP.md) | DataSpace: setup, dev, the test run, ADAPT and E5 |
 | [ATTRIBUTION_REPORT.md](ATTRIBUTION_REPORT.md) | Which component the gains come from |
 | [BASELINES_REPORT.md](BASELINES_REPORT.md) | The academic baselines CLM and Scroll: how they run on Codex, and their results; Codex without code-only mode |

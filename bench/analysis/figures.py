@@ -106,6 +106,11 @@ ABLATIONS = [
         ("Design call off", [("officeqa_e4", "compass-noautodesign", None)]),
         ("Stop gate off", [("officeqa_e4", "compass-nostopgate", None)]),
     ], cluster=False),
+    dict(bench="CompLit", items=120, ref=[("complit_e4", "compass", None)], arms=[
+        ("Design call off", [("complit_e4", "compass-noautodesign", None)]),
+        ("Stop gate off", [("complit_e4", "compass-nostopgate", None)]),
+        ("Base layer only", [("complit_e4", "compass-base", None)]),
+    ], cluster=False),
 ]
 
 
@@ -317,25 +322,32 @@ def fig_cost(plt, data: dict, out: Path) -> None:
 
 
 def fig_ablation(plt, rows: list[dict], out: Path) -> None:
-    fig, ax = plt.subplots(figsize=(3.1, 1.55))
-    ys = list(range(len(rows)))
+    # A half-row gap between benchmarks.
+    ys, y = [], 0.0
+    for i, r in enumerate(rows):
+        if i and r["bench"] != rows[i - 1]["bench"]:
+            y += 0.5
+        ys.append(y)
+        y += 1
+    fig, ax = plt.subplots(figsize=(3.1, 0.55 + 0.25 * ys[-1] + 0.25))
     for y, r in zip(ys, rows):
         ax.plot([r["lo"], r["hi"]], [y, y], color=BLUE, linewidth=1.2, solid_capstyle="round", zorder=2)
         ax.plot(r["delta"], y, "o", markersize=5.5, color=BLUE, markeredgecolor="white",
                 markeredgewidth=1.0, zorder=3)
     ax.axvline(0, color=AXIS, linewidth=0.8, zorder=1)
-    span = max(max(abs(r["lo"]), abs(r["hi"])) for r in rows)
-    lim = 5 * int(span // 5 + 1)
-    ax.set_xlim(-lim, lim)
+    ax.set_xlim(-5 * int(-min(r["lo"] for r in rows) // 5 + 1), max(10, 5 * int(max(r["hi"] for r in rows) // 5 + 1)))
     ax.set_yticks(ys, [f"{r['bench'].split()[0]}: {r['arm'].lower()}" for r in rows])
-    ax.invert_yaxis()
-    ax.annotate("Δ   better / worse, p", (1.0, -0.75), xycoords=("axes fraction", "data"), xytext=(6, 0),
-                textcoords="offset points", va="center", ha="left", fontsize=6.5, color=MUTED)
+    ax.set_ylim(ys[-1] + 0.6, -0.6)
+    # Two columns right of the plot: Δ (right-aligned) and wins / losses with the McNemar p.
+    for text, dx, ha in (("Δ", 26, "right"), ("better / worse, p", 31, "left")):
+        ax.annotate(text, (1.0, -0.95), xycoords=("axes fraction", "data"), xytext=(dx, 0),
+                    textcoords="offset points", va="center", ha=ha, fontsize=6.5, color=MUTED, annotation_clip=False)
     for y, r in zip(ys, rows):
         sign = "−" if r["delta"] < 0 else "+"
-        ax.annotate(f"{sign}{abs(r['delta']):.1f}   {r['wins']} / {r['losses']}, {r['p']:.2f}",
-                    (1.0, y), xycoords=("axes fraction", "data"), xytext=(6, 0), textcoords="offset points",
-                    va="center", ha="left", fontsize=6.5, color=INK2)
+        p = f"{r['p']:.2f}" if r["p"] >= 0.01 else f"{r['p']:.3f}"
+        for text, dx, ha in ((f"{sign}{abs(r['delta']):.1f}", 26, "right"), (f"{r['wins']} / {r['losses']}, {p}", 31, "left")):
+            ax.annotate(text, (1.0, y), xycoords=("axes fraction", "data"), xytext=(dx, 0), textcoords="offset points",
+                        va="center", ha=ha, fontsize=6.5, color=INK2)
     _grid(ax)
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)

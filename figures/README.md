@@ -52,20 +52,27 @@ CompLit:
 On LOCA, Codex w/o code-only used 1.8× Codex's tokens per item and solved 26 fewer environments
 (42 against E2d's 68). With the mode off, task-tool outputs enter the transcript.
 
-## fig_ablation: removing one component
+## fig_ablation: removing components
 
 ![](fig_ablation.png)
 
-The change in accuracy when one component of COMPASS is removed, against full COMPASS run on the same
+The change in accuracy when components of COMPASS are removed, against full COMPASS run on the same
 day on the same items.
 - **LOCA:** E2e, 130 environments, with a 95% cluster bootstrap over task class × scale.
 - **OfficeQA Pro:** E4, 110 questions, with a paired bootstrap. The same-day full run solved 38 (41
   in the main test run).
+- **CompLit:** E4, 120 items, with a paired bootstrap (COMPLIT_SETUP.md §10). The same-day full
+  run solved 76 (75 in the main test run).
 - **"Design call off"** removes the requirements and coverage tables, and with them the stop gate's
-  checks against those tables.
+  checks against those tables. **"Base layer only"** removes both the design call and the stop gate.
 - "Better / worse" counts the items the ablated run solved and full COMPASS did not, and the
-  reverse. p is from an exact McNemar test.
-- No difference is significant: Holm p = 1.00 on LOCA and 0.48 on OfficeQA Pro.
+  reverse. p is from an exact McNemar test, before correction.
+- **Only CompLit's differences are significant:** Holm p = 0.011 without the design call, 0.024
+  without the stop gate and 0.011 with the base layer only. On LOCA Holm p = 1.00, and on OfficeQA
+  Pro 0.48.
+- On CompLit, the arm without the design call and the base layer solved the same 56 items in
+  total. The design call without the gate is worth +5.0 points over the base layer (18 / 12,
+  p = 0.36). So the gain there needs both the design call and the gate that checks against it.
 
 ## fig_loca_scale: LOCA by context scale
 

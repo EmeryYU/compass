@@ -660,3 +660,179 @@ the outage pauses below. The analysis command above was run as written. The summ
     (p = 0.29).
   - On CompLit, voting widened the lead. Codex's main error there is systematic, so the majority
     repeats it.
+
+## 10. E4: ablations of v4.1 (pre-registered)
+
+*Plan recorded 2026-11-27 01:13 UTC, before the run started at 01:13:40. Results are added below it.*
+
+- **Why:**
+  - CompLit is where COMPASS leads most: +10.8 over `codex` on the test run (§8) and +15.0 over
+    Codex at equal budget (§9). It is the only main benchmark besides DataSpace with no ablation.
+  - ATTRIBUTION_REPORT.md splits the lead by an approximation: about 7 of the 13 items come from
+    the stop gate's re-checks, and the rest were already in the first answers. It cannot say
+    whether that rest comes from the design call or from the base layer.
+  - OfficeQA's E4 and LOCA's E2e removed one component at a time; neither found a significant
+    effect, and neither had an arm with both components off.
+- **Data:** the same 120 test items as §8 and §9 (60 standard, 60 unmet).
+- **Methods** (`configs/experiments/complit_e4.toml`): one run each, 480 runs, interleaved per item.
+  Same settings as §8: concurrency 2 (one shared arXiv throttle), 60-minute wall clock, same prompt
+  and tool server. The seed label is 2.
+  - **`compass`:** v4.1 again, the same-day reference. It also repeats §8's run.
+  - **`compass-nostopgate`:** the stop gate logs every stop but never blocks, so there are no
+    verify, commit, settle or withhold blocks. The design call, the cells and the notices are kept.
+  - **`compass-noautodesign`:** no design call, so no requirements or coverage tables, and no
+    record that the task allows abstaining. The gate still runs, but its verify, commit and settle
+    checks have nothing to check, so only the withhold check can fire. The task prompt still
+    allows abstaining. This is the same ablation as OfficeQA's E4.
+  - **`compass-base`:** both components off (`--mode base`, the same as full with the epistemic
+    state and the budget part ablated). What is left is the base layer: context management, the
+    compaction prompt, the plain 80% / 95% time notices and the answer view at timeout.
+- **Code:**
+  - compass/ is v4.1 as in commit 50b9260 (fingerprint `4f589d1862b8e8d0`), with no change since
+    (`git diff 50b9260 -- compass/` is empty). It is not changed while the run is in progress.
+  - Harness as in commit c549cb3. The CompLit adapter, scorer and tool server are unchanged since
+    §8. The rest of the harness differs only by options that are inactive here.
+- **Planned comparisons** (all 120 items paired, exact McNemar, Holm over the three; Δ with a
+  bootstrap over items):
+  1. `compass` vs `compass-nostopgate`: what the gate adds, given the design;
+  2. `compass` vs `compass-noautodesign`: what the design call adds, with the gate checks that read
+     it;
+  3. `compass` vs `compass-base`: what the two components add together.
+- **Secondary:**
+  - per setting, abstention rates, precision when answered;
+  - today's `compass` against §8's (a retest);
+  - each arm against §8's `codex` and `codex+anytime` (different day, uncorrected), in particular
+    whether `compass-base` alone leads `codex`;
+  - gate blocks, and the first-answer-versus-final count of §8 for today's `compass`, set against
+    the measured effect of removing the gate;
+  - cost.
+- **Expectation:**
+  - **`compass-nostopgate`:** about 6 points below `compass`, from §8's estimate that the
+    re-checks are worth about 7 items, nearly all on unmet.
+  - **`compass-noautodesign`:** a larger drop, toward `codex`'s level, since it also loses the
+    gate checks that read the design.
+  - **`compass-base`:** near `codex`'s level (62 of 120).
+  - With one run per arm, a 6-point difference may not reach significance at 120 items. On
+    OfficeQA two runs of full COMPASS differed by 3 items.
+- **Analysis:** `python3 -m bench.analysis.paired_report results/complit_e4 --planned
+  compass:compass-nostopgate,compass:compass-noautodesign,compass:compass-base --strata setting`
+  and `python3 -m bench.adapters.complit report results/complit_e4`.
+- **Infrastructure rule** (as §8): a run in which every `arxiv_search` call failed is re-run
+  without using an attempt. Such re-runs and all transport errors are reported per method.
+
+### E4 results (2026-11-27)
+
+- **Run:** 01:13–10:23 UTC. compass/ unchanged from commit 50b9260. All four arms ran the same
+  code (run-record source fingerprint `98d88bc1c4f77d61`).
+- **Completion:** all 480 jobs were scored; none was given up, and none needed a second attempt.
+  - 3 arXiv outages, where every search in the run failed, were re-run without using an attempt:
+    `compass-nostopgate` 2, `compass-base` 1. Their folders are kept.
+  - The design call ran in all 240 runs that have it and set the abstention flag in all 240.
+- **Analysis:** the two commands above, plus `python3 -m bench.analysis.complit_e4_report` for the
+  secondary analyses. Summaries: `results/complit_e4_summary.json` and
+  `results/complit_e4_secondary.json`.
+
+| Arm (one run each) | design call | stop gate | standard | unmet | accuracy (95% CI) | median input | median wall |
+|---|---|---|---|---|---|---|---|
+| **`compass`** | yes | all checks | **35/60** | **41/60** | **63.3% (54–72)** | 565K | 220 s |
+| `compass-nostopgate` | yes | none | 31/60 | 31/60 | 51.7% (42–61) | 162K | 67 s |
+| `compass-noautodesign` | no | withhold only | 24/60 | 32/60 | 46.7% (38–56) | 80K | 43 s |
+| `compass-base` | no | none | 26/60 | 30/60 | 46.7% (38–56) | 72K | 36 s |
+| §8's `codex` (2026-11-16) | — | — | 27/60 | 35/60 | 51.7% (42–61) | 66K | 41 s |
+
+The CI is Clopper–Pearson over the 120 items. Median input includes the design call.
+
+**Planned comparisons** (all 120 items, Holm over the three):
+
+| `compass` vs | wins / losses | Δ (95% CI, bootstrap over items) | McNemar p | Holm p |
+|---|---|---|---|---|
+| `compass-nostopgate` | 24 / 10 | +11.7 (+2.5 to +20.8) | 0.024 | **0.024** |
+| `compass-noautodesign` | 34 / 14 | +16.7 (+5.8 to +27.5) | 0.006 | **0.011** |
+| `compass-base` | 32 / 12 | +16.7 (+6.7 to +26.7) | 0.004 | **0.011** |
+
+- **All three planned comparisons are significant.** This is the first ablation of v4.1, on any
+  benchmark, in which removing a component makes a significant difference.
+- **The stop gate is worth about 12 points**, twice the expected 6.
+  - The gain is in both settings: 10 / 6 on standard (p = 0.45) and 14 / 4 on unmet (p = 0.031).
+    Neither is a planned test.
+- **Without the design call, COMPASS's lead is gone.**
+  - `compass-noautodesign` and `compass-base` both solved 56, with 15 / 15 discordant items.
+  - Without a design, the gate can run only its withhold check. It blocked 7 times in 6 runs.
+- **The design call without the gate adds little:** `compass-nostopgate` vs `compass-base` is
+  +5.0 (18 / 12, p = 0.36; secondary).
+  - So the gain needs both parts: the design call, and the gate that checks the answer against it.
+  - This is OfficeQA E4's pattern (§7 of OFFICEQA_SETUP.md), now with significant differences.
+- **The base layer alone does not lead `codex`.** `compass-base` vs §8's `codex`: 56 vs 62, −5.0
+  (16 / 22, p = 0.42; different day, uncorrected).
+- **Retest:** today's `compass` solved 76 against §8's 75 (15 / 14, p = 1.00). Standard was 35 vs
+  31, unmet 41 vs 44. Against §8's `codex`: +11.7 (27 / 13, p = 0.038); against §8's
+  `codex+anytime`: +14.2 (28 / 11, p = 0.009). Both are uncorrected, from a different day.
+- **Against the expectation:**
+  - `compass-nostopgate` was expected about 6 points below. It came out 11.7 below.
+  - `compass-noautodesign` was expected to fall toward `codex`. It fell to 56, below `codex`'s 62,
+    though not significantly.
+  - `compass-base` was expected near `codex`. It came out 6 items below, within the noise.
+
+**What the gate changes** (`bench.adapters.complit report`):
+
+| Arm | standard: answered | precision when answered | read the gold paper | unmet: abstained | read the near-miss |
+|---|---|---|---|---|---|
+| `compass` | 70.0% | 83.3% | 71.7% | 61.7% | 86.7% |
+| `compass-nostopgate` | 78.3% | 66.0% | 51.7% | 38.3% | 75.0% |
+| `compass-noautodesign` | 80.0% | 50.0% | 41.7% | 30.0% | 63.3% |
+| `compass-base` | 71.7% | 60.5% | 43.3% | 28.3% | 68.3% |
+
+- **Blocks in `compass`:** verify 91, commit 75, settle 48, withhold 2. All 120 runs had at least
+  one block, and the median run tried to stop 3 times. §8 had 91, 79, 41 and 4, with 119 runs
+  blocked.
+- **On standard, the gate's verify check makes the agent read before it commits.**
+  - With the gate, the agent read the gold paper in 72% of items; without it, in 52%.
+  - It answered a little less often (70% vs 78%), and its answers were more often right (83% vs
+    66%).
+- **On unmet, the commit check makes the agent search before it abstains,** and the verify
+  check makes it check a candidate before naming it. It read the near-miss paper in 87% of items
+  (75% without the gate) and abstained in 62% (38%).
+
+**First answer against final answer** (`compass`: the first answer each run tried to stop with,
+scored by the CompLit scorer):
+- Today: standard 10 wrong → right, 3 right → wrong; unmet 11 and 4. Net +14.
+- §8, re-scored by the same script: standard 3 and 4; unmet 12 and 4. Net +7, as §8 reported.
+- **As a stand-in for the run without the gate, the first answer is right in total but not per
+  item.**
+  - Today's first answers would have scored 62, exactly `compass-nostopgate`'s 62.
+  - But they differ on 30 of 120 items (15 each way). Two runs of full COMPASS, today and §8,
+    differ on 29.
+- So §8's estimate, that the re-checks are worth about 7 items, was half what the ablation
+  measures today. The difference is on standard (net −1 in §8, +7 today), and one run per day
+  cannot tell whether that is a change between days or chance.
+- `compass-nostopgate` stopped exactly once in each of its 120 runs, and its logged stop scores as
+  its final answer in all 120. So the logged message is the answer that gets scored.
+
+**Cost:**
+
+| Arm | median input | total input | uncached input | output | tool calls | median wall |
+|---|---|---|---|---|---|---|
+| `compass` | 565K | 84.6M | 15.2M | 0.67M | 2,274 | 220 s |
+| `compass-nostopgate` | 162K | 24.0M | 4.7M | 0.15M | 794 | 67 s |
+| `compass-noautodesign` | 80K | 16.2M | 3.7M | 0.09M | 730 | 43 s |
+| `compass-base` | 72K | 10.6M | 2.7M | 0.06M | 566 | 36 s |
+| §8's `codex` | 66K | 9.7M | 2.6M | 0.06M | 550 | 41 s |
+
+- **Most of COMPASS's cost on CompLit is the gate's re-checks:** 3.5× the input of the arm without
+  the gate, and 2.9× its tool calls.
+- **The design call and the work it prompts** cost about 2.3× the input of the base layer.
+- §9 already tested full COMPASS against Codex given the same budget (+15.0 points).
+
+**arXiv transport errors in scored runs** (partial failures, below the outage rule), all on unmet:
+- `compass`: 32 errors in 2,274 calls (1.4%), in 6 runs.
+- `compass-nostopgate`: 12 in 794 (1.5%), in 3 runs.
+- `compass-noautodesign`: 18 in 730 (2.5%), in 5 runs.
+- `compass-base`: 4 in 566 (0.7%), in 2 runs.
+- The runs with an error were right in 14 of 16.
+
+**Caveats:**
+- One run per arm, on one day. The gate's interval is wide (+2.5 to +20.8 points).
+- Removing the design call also removes the gate's verify, commit and settle checks, which read
+  the design. So the design call's own effect, without the gate, is measured only through
+  `compass-nostopgate` vs `compass-base`, a secondary comparison.
+- The comparisons with §8's `codex` are across days, and are uncorrected.

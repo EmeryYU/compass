@@ -35,6 +35,9 @@ ablation,LOCA,Epistemic state off,,83,130,-1.54,-10.40,7.52,,,,,1,,13,15,0.851
 ablation,LOCA,Stop-time check off,,83,130,-1.54,-8.40,5.15,,,,,1,,11,13,0.839
 ablation,OfficeQA Pro,Design call off,,32,110,-5.45,-12.73,1.82,,,,,1,,6,12,0.238
 ablation,OfficeQA Pro,Stop gate off,,33,110,-4.55,-10.91,1.82,,,,,1,,4,9,0.267
+ablation,CompLit,Design call off,,56,120,-16.67,-27.50,-5.83,,,,,1,,14,34,0.006
+ablation,CompLit,Stop gate off,,62,120,-11.67,-20.83,-2.50,,,,,1,,10,24,0.024
+ablation,CompLit,Base layer only,,56,120,-16.67,-26.67,-6.67,,,,,1,,12,32,0.004
 loca_scale,LOCA,COMPASS,8k,28,39,71.79,,,,,,,,,,,
 loca_scale,LOCA,COMPASS,16k,21,26,80.77,,,,,,,,,,,
 loca_scale,LOCA,COMPASS,128k,16,26,61.54,,,,,,,,,,,

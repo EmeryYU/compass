@@ -8,12 +8,22 @@ OfficeQA's E4 ablations and E2c's comparison with `compass-noautodesign`.
 *Updated 2026-11-19 with E2e (E2_REPORT.md), a pre-registered LOCA ablation of v4.1 run to test
 this reading. It changes the LOCA part (§3).*
 
+*Updated 2026-11-27 with CompLit's E4 (COMPLIT_SETUP.md §10), a pre-registered ablation of v4.1
+that also has an arm with both components off. It replaces the CompLit part (§3) and changes the
+caveats (§4).*
+
 **Short answer.**
 - **On OfficeQA and CompLit,** the gains come from **C1's epistemic state**, and they reach the
   answer in two ways:
   - **Through the first answer.** The design call writes the requirements and coverage tables at
     run start, and the agent works to them.
   - **Through the stop gate.** It checks that state before the agent may stop.
+- **CompLit's E4 confirms this directly, with significant differences:**
+  - Removing the gate costs 11.7 points (Holm p = 0.024).
+  - Removing the design call costs 16.7 (p = 0.011), and so does removing both (p = 0.011).
+  - The design call without the gate adds only 5.0 over the base layer (p = 0.36, secondary).
+  - The base layer alone does not lead `codex`.
+  - On OfficeQA the same pattern was not significant.
 - C4's own parts show no measurable effect on these benchmarks:
   - The time-based finalization (notices at 80% and 95%, the fallback answer at the deadline)
     never fired, because no run got near the time limit.
@@ -107,19 +117,39 @@ OFFICEQA_SETUP.md §7).
 - **The withhold check alone does nothing measurable:** without the design call it blocked 10
   runs and fixed 1.
 
-**CompLit: about half of the 13-item lead over `codex` comes from the gate's re-checks**
-(COMPLIT_SETUP.md §8).
-- COMPASS 75/120 vs `codex` 62/120.
-- **Re-checks:** the first answer each run tried to stop with was scored against the final one.
-  - Standard: 3 fixed, 4 broken. Unmet: 12 fixed, 4 broken.
-  - Net +7.
-  - Almost all of those blocks were commit, verify and settle checks. All three read C1's state.
-- **The other ~6 items were already in the first answers.**
-  - On unmet items, COMPASS read the near-miss paper in 51 of 60 items and abstained in 31. `codex`
-    read it in 34 and abstained in 2.
-  - CompLit has no ablation, so this part cannot be split between the design call and the base
-    layer.
-- This is an approximation: a run without the gate is not certain to stop at its first answer.
+**CompLit: both are needed, and here the differences are significant** (E4, v4.1, one day,
+pre-registered; COMPLIT_SETUP.md §10).
+
+| Arm (one run each) | design | gate | solved | vs `compass` (wins / losses) | Holm p | median input |
+|---|---|---|---|---|---|---|
+| `compass` | yes | all checks | 76 | — | — | 565K |
+| `compass-nostopgate` | yes | none | 62 | 24 / 10 | 0.024 | 162K |
+| `compass-noautodesign` | no | withhold only | 56 | 34 / 14 | 0.011 | 80K |
+| `compass-base` (both off) | no | none | 56 | 32 / 12 | 0.011 | 72K |
+| §8's `codex` (different day) | — | — | 62 | — | — | 66K |
+
+- **The gate, given the design, is worth 14 items** (+11.7 points, 95% CI +2.5 to +20.8).
+  - With it, the agent read the gold paper more often on standard items (72% vs 52%) and its named
+    answers were more precise (83% vs 66%).
+  - On unmet items it abstained more often (62% vs 38%).
+  - Almost all blocks were verify, commit and settle checks, which read C1's state (verify 91,
+    commit 75, settle 48, withhold 2).
+- **The design call without the gate adds little:** `compass-nostopgate` vs `compass-base` is
+  +5.0 (18 / 12, p = 0.36; secondary).
+- **Without the design call the gate has nothing to check,** and the arm equals the base layer: 56
+  and 56, 15 / 15.
+- **The base layer carries none of the lead.** `compass-base` solved 56 against §8's `codex` 62
+  (16 / 22, p = 0.42; different day). Today's `compass` repeats §8's 75 (76; 15 / 14).
+- **This replaces §8's estimate from first answers.**
+  - In §8, the first answer each run tried to stop with was scored against the final one: net +7
+    items (standard 3 fixed / 4 broken, unmet 12 / 4). That suggested about half the lead came from
+    the re-checks.
+  - The ablation measures 14, all of today's lead over §8's `codex` (`compass-nostopgate` ties
+    it, 62 vs 62).
+  - Today's first answers would have scored 62, which matches the ablation in total. But they
+    differ from `compass-nostopgate` on 30 of 120 items.
+- **Cost:** the gate's re-checks are most of COMPASS's cost here. Total input is 84.6M with the
+  gate and 24.0M without it; the base layer used 10.6M.
 
 **DataSpace: not separable.**
 - v4.1 solved 33/90 against `codex`'s 24/90 (sign test p = 0.049, secondary; DATASPACE_SETUP.md §8).
@@ -128,15 +158,26 @@ OFFICEQA_SETUP.md §7).
 
 ## 4. Caveats
 
-- **No single ablation is significant.** OfficeQA ran each arm once, and two runs of full COMPASS
-  differ by 3 questions (41 vs 38), about the size of each effect. LOCA's design-call ablation
-  (p = 0.30) is v3 on 52 environments, and E2e's v4.1 ablations are null (Holm p = 1.00).
-- **The two OfficeQA ablations are not orthogonal.** Removing the design call also removes the
-  settle check and the every-cell-terminal notice. There is no arm with neither the design call
-  nor the gate, on OfficeQA or on LOCA, so E2e cannot tell whether the base layer carries LOCA's
-  gain or whether the two components stand in for each other.
-- **The fix/break counts are approximate** (CompLit, OfficeQA): they assume a run without the gate
-  would have stopped at its first answer.
+- **Only CompLit's ablations are significant.**
+  - Every arm ran once, on CompLit and on OfficeQA.
+  - On OfficeQA, two runs of full COMPASS differ by 3 questions (41 vs 38), about the size of each
+    effect there.
+  - On CompLit, two runs of full COMPASS (§8 and E4) differ by 1 item in total, but on 29 items
+    individually. The gate's interval is wide (+2.5 to +20.8 points).
+  - LOCA's design-call ablation (p = 0.30) is v3 on 52 environments, and E2e's v4.1 ablations are
+    null (Holm p = 1.00).
+- **The ablations are not orthogonal.** Removing the design call also removes the settle check,
+  the every-cell-terminal notice, and the verify and commit checks (which fire only where the
+  design allows abstaining, as on CompLit).
+  - So the design call's own effect is measured only on CompLit, where an arm has both
+    components off.
+  - There is no such arm on OfficeQA or on LOCA, so E2e cannot tell whether the base layer
+    carries LOCA's gain or whether the two components stand in for each other.
+- **The fix/break counts are approximate** (OfficeQA, and CompLit's §8): they assume a run without
+  the gate would have stopped at its first answer.
+  - CompLit's E4 tested this. The first answers matched the arm without the gate in total (62 and
+    62), but not item by item (30 of 120 differ).
+  - §8's count (net +7) was half the effect the ablation measures (14).
 - **C4's time-based part was not tested.** These benchmarks rarely press on the time limit: median
   wall clock was 2–9% of the hour. This finding says nothing about C4 on tasks where time binds
   (WANDR, WebChoreArena).
