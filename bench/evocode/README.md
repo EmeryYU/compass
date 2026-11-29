@@ -150,3 +150,49 @@ turn 10. This motivated sending the instructions with every request in `PS-48`.
 On the November 27 `data13 RM-48` run, the agent needed a case from request 3 during turn 9 and
 re-read requests 6–8. The title of request 3 was “Deterministic Audit Log”. `RMI-48` puts the names
 introduced by each request in the index so the agent can find a request from those names.
+
+## Poster results
+
+The [poster](../../figures/compass-poster.png) compares the three tasks whose user requests
+totaled more than 20K tokens. We held out `auto7` during method development. The table gives
+passed cases out of the total for each repeat, in run order.
+
+| Task | Arm | Passed / total by run | Mean |
+|---|---|---|---:|
+| `data13` | `PS-48` · COMPASS with request management | 357/378, 350/378, 337/378 | 92.1% |
+| `data13` | `C-48` · Codex 48K | 174/378, 244/378, 88/378 | 44.6% |
+| `data13` | `C-full` · Codex 272K | 353/378, 365/378, 357/378 | 94.8% |
+| `data13` | `A-48` · ADAPT | 237/378 | 62.7% |
+| `data9` | `PS-48` | 349/395, 391/395, 361/395 | 92.9% |
+| `data9` | `C-48` | 339/395, 264/395, 149/395 | 63.5% |
+| `data9` | `C-full` | 378/395, 337/395, 386/395 | 92.9% |
+| `data9` | `A-48` | 303/395, 282/395 | 74.1% |
+| `auto7` | `PS-48` | 387/717, 529/717, 553/717 | 68.3% |
+| `auto7` | `C-48` | 94/717, 98/717, 34/717 | 10.5% |
+| `auto7` | `C-full` | 317/717, 434/717, 210/717 | 44.7% |
+
+For each run, pool passed and total cases across rounds. Use the largest observed case count
+for each round as the denominator and count zero passes for a round the run did not reach.
+Drop a round for all arms if at least a quarter of the observed case counts are below a fifth
+of the maximum. This excludes round 6 of `data9`, where grading stopped early in several
+runs. We average the per-run ratios and round at the end. The poster lists 63.4% for `data9`
+with Codex 48K. Averaging the original counts gives 63.5%. The screening [results CSV](results.csv)
+uses a per-round average and contains an earlier set of runs.
+
+On `data13`, COMPASS with its default components (`P-48`) passed 142/378 cases in one run.
+Standalone request management (`RM-48`) passed 285/378, 322/378, and 268/378 cases in three
+runs. The full COMPASS configuration with request management (`PS-48`) still compacted 30 to
+42 times per run, compared with one or two compactions at 272K.
+
+## SLUMP pilot
+
+We also ran `scalablepolicybased`, a 60-request SLUMP task, with a six-hour budget. The metric
+below counts completed requests. The final code was scored separately by a judge, whose scores
+were too noisy to establish a quality difference. These are pilot runs on one task.
+
+| Arm | Requests completed by run |
+|---|---:|
+| `C-full` · Codex 272K | 58/60 |
+| `C-48` · Codex 48K | 38/60, 49/60 |
+| `PS-48` · COMPASS with request management | 51/60 |
+| `RM-48` · Standalone request management | 60/60 |
