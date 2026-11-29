@@ -1,0 +1,259 @@
+{
+  "task": "numsim",
+  "id": "theme_d11_w2_scientific_numerical_brownfield_modification",
+  "platform": "linux/arm64",
+  "rounds": [
+    {
+      "round": "round-1",
+      "image": "evoscreen/numsim:oracle-round-1",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.0,
+      "passed": 26,
+      "total": 26,
+      "by_origin": {
+        "base": [
+          2,
+          2
+        ],
+        "round-1": [
+          24,
+          24
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-2",
+      "image": "evoscreen/numsim:oracle-round-2",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.2,
+      "passed": 28,
+      "total": 28,
+      "by_origin": {
+        "base": [
+          2,
+          2
+        ],
+        "round-1": [
+          7,
+          7
+        ],
+        "round-2": [
+          19,
+          19
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-3",
+      "image": "evoscreen/numsim:oracle-round-3",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 1.5,
+      "passed": 38,
+      "total": 38,
+      "by_origin": {
+        "base": [
+          2,
+          2
+        ],
+        "round-1": [
+          7,
+          7
+        ],
+        "round-2": [
+          19,
+          19
+        ],
+        "round-3": [
+          10,
+          10
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-4",
+      "image": "evoscreen/numsim:oracle-round-4",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 2.0,
+      "passed": 62,
+      "total": 62,
+      "by_origin": {
+        "base": [
+          2,
+          2
+        ],
+        "round-1": [
+          7,
+          7
+        ],
+        "round-2": [
+          18,
+          18
+        ],
+        "round-4": [
+          26,
+          26
+        ],
+        "round-3": [
+          9,
+          9
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-5",
+      "image": "evoscreen/numsim:oracle-round-5",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 2.6,
+      "passed": 86,
+      "total": 86,
+      "by_origin": {
+        "base": [
+          2,
+          2
+        ],
+        "round-1": [
+          7,
+          7
+        ],
+        "round-2": [
+          18,
+          18
+        ],
+        "round-4": [
+          26,
+          26
+        ],
+        "round-3": [
+          9,
+          9
+        ],
+        "round-5": [
+          24,
+          24
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-6",
+      "image": "evoscreen/numsim:oracle-round-6",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 2.8,
+      "passed": 98,
+      "total": 98,
+      "by_origin": {
+        "base": [
+          2,
+          2
+        ],
+        "round-1": [
+          7,
+          7
+        ],
+        "round-2": [
+          18,
+          18
+        ],
+        "round-4": [
+          25,
+          25
+        ],
+        "round-3": [
+          9,
+          9
+        ],
+        "round-6": [
+          21,
+          21
+        ],
+        "round-5": [
+          16,
+          16
+        ]
+      },
+      "solve_exit": 0
+    },
+    {
+      "round": "round-7",
+      "image": "evoscreen/numsim:oracle-round-7",
+      "reward": 1.0,
+      "exit_code": 0,
+      "timeout": false,
+      "seconds": 3.1,
+      "passed": 114,
+      "total": 114,
+      "by_origin": {
+        "base": [
+          2,
+          2
+        ],
+        "round-1": [
+          7,
+          7
+        ],
+        "round-2": [
+          18,
+          18
+        ],
+        "round-7": [
+          12,
+          12
+        ],
+        "round-3": [
+          9,
+          9
+        ],
+        "round-4": [
+          21,
+          21
+        ],
+        "round-6": [
+          21,
+          21
+        ],
+        "round-5": [
+          24,
+          24
+        ]
+      },
+      "solve_exit": 0
+    }
+  ],
+  "starter_round1": {
+    "round": "round-1",
+    "image": "evoscreen/numsim:env",
+    "reward": 0.0,
+    "exit_code": 0,
+    "timeout": false,
+    "seconds": 0.9,
+    "passed": 2,
+    "total": 26,
+    "by_origin": {
+      "base": [
+        2,
+        2
+      ],
+      "round-1": [
+        0,
+        24
+      ]
+    }
+  },
+  "passed": true
+}

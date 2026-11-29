@@ -13,7 +13,7 @@ It is a CS224V project, autumn 2026.
 
 ## The final version: v4.1
 
-v4.1 is the code in `compass/` on `main`. It matches the frozen copy that the test runs used
+The v4.1 test runs used the frozen `compass/` code available at commit `2db5a60`
 (fingerprint `4f589d1862b8e8d0`). It has three parts. The setup docs call the last two C1 and C4.
 
 | Part | What it does |
@@ -88,6 +88,7 @@ On DataSpace, v4.1 against `codex` is a secondary test (sign test, p = 0.049).
 | `bench/codexrun/` | Production Codex: our own runner around the official Codex 0.159.0, with no patches. COMPASS plugs into it through `layer.py`. |
 | `bench/core/` | The task protocol, the method registry (`methods.py`), the SQLite job queue (`scheduler.py`), the experiment runner (`experiment.py`), and `guarded_run*.sh` for restarting after service errors. |
 | `bench/adapters/` | One adapter per benchmark, with its scorer and MCP tool servers: LOCA, OfficeQA Pro, CompLit, DataSpace, and the smoke task. |
+| `bench/evocode/` | EvoCode-Bench screening for multi-turn coding tasks, including the request-management arms and their controls. See [setup and commands](bench/evocode/README.md). |
 | `bench/analysis/` | The scripts behind the reports' tables, and `figures.py`, which makes the figures. |
 | `figures/` | The paper's figures (PDF and PNG), the cost table and draft captions; see [figures/README.md](figures/README.md). |
 | `configs/experiments/` | One TOML file per experiment, including every dev round and test run in the reports. |
@@ -148,6 +149,13 @@ python3 -m compass run --model gpt-6-luna --context-window 48000 --prompt "Find 
 - `--mode` chooses `full` (v4.1, the default), `base` or `passthrough`.
 - `--ablate` turns parts off. It takes a comma-separated list of `epistemic`, `budget`,
   `stopgate`, `anytime` and `autodesign`.
+- `--enable evict` opts into replacing earlier user requests with references to their archived text.
+  Add `rules` to keep standing instructions in those references, or `block` to carry the instructions
+  and request index in every model request. Add `index` to `evict,block` to list the names each
+  earlier request introduced.
+- Use `--mode passthrough --enable evict,block` for standalone request management, with archived
+  requests stored in the run's `compass/requests_text/` directory. This mode also accepts
+  `--enable evict,block,index`.
 
 **One task with production Codex:** the same command with `python3 -m bench.codexrun run` takes
 the same flags. `python3 -m bench.codexrun run --help` lists them all.

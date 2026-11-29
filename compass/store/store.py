@@ -8,6 +8,7 @@ Layout under <state_dir>:
 Addresses are deterministic (no LLM call per record; COMPASS C6):
   tool results   $.<server>.<tool>.<slug>_<h6>   slug from the first string argument, h6 from all args
   saved values   $.saved.<key>
+  evicted requests  $.requests.r<N>   (the N-th request of the run; only with `--enable evict`)
 A repeated identical call updates the same address (versions += 1).
 """
 from __future__ import annotations
@@ -103,6 +104,12 @@ class Store:
 
     def save(self, key: str, value, metadata: dict | None = None) -> dict:
         return self._upsert(f"$.saved.{slug(key, 60)}", "saved", None, None, None, value, metadata)
+
+    def put_request(self, n: int, text: str, standing: list[str] | None = None) -> dict:
+        """The full text of the run's n-th request, once it has left the window (compass/runner/evict.py),
+        and the rules of it that were kept in the window (compass/runner/standing.py)."""
+        value = {"text": text} if standing is None else {"text": text, "standing": standing}
+        return self._upsert(f"$.requests.r{n}", "request", None, None, None, value)
 
     # -- reads ----------------------------------------------------------------------------
     def ls(self, address: str = "$") -> dict:

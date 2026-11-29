@@ -22,7 +22,7 @@ written. Status notes in italics were added to the experiment table (§4.5) and 
 **Status on 2026-11-19: the experiments are finished.**
 
 - **Final version: v4.1**, which is the base, C1 and C4 (`compass/` fingerprint
-  `4f589d1862b8e8d0`, the code on `main`). [README.md](README.md) summarizes its results.
+  `4f589d1862b8e8d0`, available at commit `2db5a60`). [README.md](README.md) summarizes its results.
 - **Not adopted:** variants built on v4.1 after its test runs gave no significant gain over it,
   so they are not on `main`:
   - C2 and C3: three dev rounds on OfficeQA (OFFICEQA_SETUP.md §8.3), and a pre-registered test
