@@ -52,15 +52,20 @@ ARMS = {
     "P-48": ("compass-full", 48000),   # COMPASS, all components
     "P-full": ("compass-full", 272000),
     # COMPASS plus request eviction (the roadmap's P+): requests of earlier rounds leave the window and
-    # stay readable from COMPASS's store. Needs the COMPASS branch that has `--enable evict`.
+    # stay readable from COMPASS's store.
     "PE-48": ("compass-full+evict", 48000),
     # PE-48 plus standing rules: the pointer that replaces an evicted request keeps the sentences of it
-    # that stay in force (where to work, how to build). Needs the COMPASS branch with `--enable evict,rules`.
+    # that stay in force (where to work, how to build).
     "PER-48": ("compass-full+evict,rules", 48000),
     # The standing rules and the list of earlier requests go into one block that every model request
     # carries, so they no longer depend on Codex still sending the evicted message (PER-48 lost them on
-    # data13 when Codex dropped request 1 from its own history). Needs `--enable evict,block`.
+    # data13 when Codex dropped request 1 from its own history).
     "PS-48": ("compass-full+evict,block", 48000),
+    # Standalone request management on the COMPASS proxy, with PT-48 as the passthrough control.
+    "RM-48": ("compass-passthrough+evict,block", 48000),
+    "PT-48": ("compass-passthrough", 48000),
+    "RMI-48": ("compass-passthrough+evict,block,index", 48000),
+    "RMS-48": ("compass-passthrough+evict,block", 48000),
     "CR-48": ("codexrun", 48000),      # the COMPASS repository's own production-Codex baseline, as a control
     # Production Codex with one added sentence in every round's prompt (PERSIST below). Control for
     # "works until the request is done", which COMPASS's instructions also cause.
@@ -68,7 +73,7 @@ ARMS = {
     "CS-48": ("codex-shipped", 48000),
     "CN-48": ("codex-shipped", 48000),
 }
-PERSIST_ARMS = {"CS-full", "CS-48"}
+PERSIST_ARMS = {"CS-full", "CS-48", "RMS-48"}
 # Production Codex with the execution-environment note (NOTE below) at the end of every round's
 # request, not only the first. Control for "standing rules are lost": the simplest fix a harness
 # could make when it knows which rule matters. It does nothing about stale requests filling the window.

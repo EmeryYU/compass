@@ -7,7 +7,7 @@ Everything runs on this Mac. `ours` / Codex calls the model; the task's code liv
 ## Before the first run
 
 1. Docker Desktop is running.
-2. `codex login` has been done. The A-48 arm also needs a copy of the ADAPT prototype release at `~/evocode-screen-runs/ours-166c433f-darwin-arm64` (not in this repository and not for redistribution; `screen.py run` says so if it is missing). The other arms do not use it.
+2. `codex login` has been done. Put the ADAPT prototype release at `~/evocode-screen-runs/ours-166c433f-darwin-arm64` and keep the release local. The runner uses its bundled Codex binary across arms.
 3. The EvoCode-Bench dataset archive (`evocodebench_wotraj.tar.zst`, not in this repository) is extracted to `~/.cache/evocode-screen/dataset`, outside any synced folder:
 
 ```bash
@@ -37,7 +37,7 @@ python3 summarize.py
 ```
 
 - `oracle TASK` applies the reference solution round by round and grades it. A task may only be run after its oracle check passes; results are in `oracle/TASK.json`.
-- `run TASK ARM [--rep N]` runs one cell and grades it. Arms: `C-full`, `C-48`, `C-24` (production Codex at 272K / 48K / 24K) and `A-full`, `A-48`, `A-24` (the prototype).
+- `run TASK ARM [--rep N]` runs one cell and grades it. `C-full`, `C-48` and `C-24` run production Codex at 272K, 48K and 24K. `A-full`, `A-48` and `A-24` run the prototype.
 - `screen [TASK ...]` runs every task x screening arm that has no `scores.json` yet, one after another. `--dry-run` only prints the commands.
 - `summarize.py` prints the results table and writes `results.md` and `results.csv`.
 - `selftest.py` checks the whole run-and-grade path without a model call (about 4 minutes).
@@ -83,13 +83,12 @@ saying the work was unfinished, and COMPASS did not.
 
 ## COMPASS arms
 
-`P-48` runs COMPASS (Emery's context layer, all components), `P-full` the same at 272K, and `CR-48`
-the COMPASS repository's own production-Codex baseline, as a control against `C-48`. They are started
-from a checkout of the private repository, which is never copied into this project:
+`P-48` runs COMPASS with its default components, `P-full` runs them at 272K, and `CR-48`
+runs the repository's own production-Codex baseline as a control against `C-48`. The harness uses
+this checkout by default. Set `COMPASS_ROOT` to select another checkout.
 
 `PE-48` is the roadmap's P+: COMPASS with `--enable evict`. The requests of earlier rounds are replaced
-in the window by one line each and stay readable from COMPASS's store (`$.requests.r<N>`). It needs
-the COMPASS branch `evict-stale-requests` (local in `~/compass`, not pushed).
+in the window by one line each and stay readable from COMPASS's store (`$.requests.r<N>`).
 
     python3 screen.py run data9 PE-48
 
@@ -109,6 +108,12 @@ the agent left the container in turn 10.
 
     python3 screen.py run data13 PS-48
 
+`RM-48` runs `--mode passthrough --enable evict,block`, with archived requests stored as text files.
+`PT-48` is its passthrough control. `RMI-48` adds the names each request introduced to the index.
+`RMS-48` adds the same build-and-test instruction as `CS-48` to each `RM-48` round.
+
+    python3 screen.py run data13 RMI-48 --dry-run
+
 `CN-48` is production Codex at 48K with the execution-environment note at the end of every round's
 request instead of only the first. It is the control for the standing-rule loss: the simplest fix a
 harness can make when it already knows which rule matters.
@@ -125,7 +130,6 @@ container or with its local shell. Without arguments it writes one row per cell 
 `screen.py` also enforces the time limit itself now, 5 minutes after the runner's own limit: `ours`
 did not stop at `--wall-clock-s` (data9 A-48-r2 ran 348 minutes with a 180-minute limit).
 
-    git clone https://github.com/EmeryYU/compass ~/compass      # or set COMPASS_ROOT
     python3 compass_check.py                                     # wiring check, no model call
     python3 screen.py run minicc P-48
     python3 screen.py screen sec15 data9 data13 mlpipe13 --arms P-48
@@ -146,4 +150,3 @@ refuses to grade a run that has more turns than rounds.
 
 Not verified yet (needs one real run): that COMPASS's hooks run under the wrapper's read
 restrictions, and that its stop gate never splits a round into two turns.
-
