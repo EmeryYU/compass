@@ -150,7 +150,10 @@ tool response; (b) whether exec/shell output can be captured in full (hook paylo
 that reaches a code-mode program without truncation; (d) whether a `stop`-hook block continues
 the same turn in `codex exec`; (e) the token counts reported in `exec --json`.
 
-### 3.2 Package layout (new code lives in this repository)
+### 3.2 Proposed package layout
+
+This tree records the layout proposed before implementation. See the [README](README.md#repository-layout)
+for the current repository layout.
 
 ```
 Project/
