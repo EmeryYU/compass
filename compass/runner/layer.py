@@ -17,23 +17,13 @@ Ablations (--ablate a,b): epistemic (C1 off), budget (C4 off: no recommendation,
 gate), stopgate (only the stop gate off), anytime (no answer view at timeout), autodesign (no
 structure design at run start: the agent may still declare one, as in the version frozen for E2).
 
-Standalone request management: `--mode passthrough --enable evict,block` runs only the model proxy
-with the two request rewrites below. Evicted requests are kept as text files in
-<run>/compass/requests_text/ and the block names those files; there is no store, no tool and no
-added instruction. One model call per evicted request quotes its standing rules, as in full mode.
-`--enable evict,block,index`: the same call also lists the names the request introduces (flags, files,
-fields, terms), and the list of earlier requests shows them after each title. Why (EvoCode data13,
-RM-48, 2026-11-27): in turn 9 the agent needed a case defined in request 3, re-read requests 6-8, and
-could not tell from the title "Deterministic Audit Log" that request 3 was the one.
-
-Opt-in components (--enable a,b): evict (the requests of turns that have ended are replaced in the
-window by a pointer to their stored text; compass/runner/evict.py). Off by default, so runs
-without the flag are the method as evaluated before.
+Request management is opt-in. `--enable evict,block` archives older requests and sends their
+standing rules with each model request. In passthrough mode the archive uses text files instead
+of the store. Add `index` to include the names each archived request introduced.
 """
 from __future__ import annotations
 
 import json
-import os
 import sys
 import threading
 import time
@@ -41,6 +31,7 @@ from pathlib import Path
 
 from bench.codexrun.layer import Layer
 
+from . import evict, standing
 from .proxy import ModelProxy
 
 COMPASS = Path(__file__).resolve().parents[1]
@@ -55,16 +46,15 @@ class CompassLayer(Layer):
                  task: str | None = None, model: str | None = None, enable: set[str] | None = None,
                  prompts: list[str] | None = None):
         assert mode in ("passthrough", "base", "full")
-        unknown = set(enable or ()) - {"evict", "rules", "block", "index"}
-        assert "index" not in set(enable or ()) or "block" in enable, "--enable index needs block"
+        enabled = set(enable or ())
+        unknown = enabled - {"evict", "rules", "block", "index"}
+        assert "index" not in enabled or "block" in enabled, "--enable index needs block"
         assert not unknown, f"unknown --enable component(s): {sorted(unknown)}"
-        assert not ({"rules", "block"} & set(enable or ())) or "evict" in enable, "--enable rules/block needs evict"
-        assert not {"rules", "block"} <= set(enable or ()), "--enable takes rules or block, not both"
-        # Standalone request management: mode passthrough with evict,block. Nothing of COMPASS but the
-        # model proxy runs; evicted requests are kept as text files (no store, no tools, no instructions).
-        assert mode != "passthrough" or not enable or set(enable) in ({"evict", "block"}, {"evict", "block", "index"}), \
-            "mode passthrough takes --enable evict,block[,index] or nothing"
-        self.enable = set(enable or ())
+        assert not ({"rules", "block"} & enabled) or "evict" in enabled, "--enable rules/block needs evict"
+        assert not {"rules", "block"} <= enabled, "--enable takes rules or block, not both"
+        if mode == "passthrough" and enabled:
+            assert enabled - {"index"} == {"evict", "block"}, "mode passthrough takes --enable evict,block[,index] or nothing"
+        self.enable = enabled
         self.prompts = list(prompts or ([task] if task else []))
         self._evict_lock = threading.Lock()
         self._evicted: set[int] = set()
@@ -165,82 +155,88 @@ class CompassLayer(Layer):
         p = self.proxy
         d = self.design
         return {"mode": self.mode, "ablate": sorted(self.ablate), "enable": sorted(self.enable),
-                "evict": {"requests_rewritten": self._evict_requests,
-                          "requests_evicted": [k + 1 for k in sorted(self._evicted)],
-                          **({"rules": {str(k + 1): v for k, v in sorted(self._rules.items())},
-                              "rules_calls": self._rules_log,
-                              "kept_in_full": [k + 1 for k, n in sorted(self._rules_failed.items())
-                                               if k not in self._rules]}
-                             if self._wants_rules else {}),
-                          **({"requests_with_block": self._block_requests} if "block" in self.enable else {})}
-                if "evict" in self.enable else None,
+                "evict": self._eviction_record(),
                 "proxy_usage": p.usage_total if p else None, "last_quota": p.last_quota if p else None,
                 "design": None if d is None else {
                     "ok": d.get("ok"), "latency_s": d.get("latency_s"), "usage": d.get("usage"),
                     "written": d.get("written"), "error": d.get("error"),
                     "requirements": len((d.get("design") or {}).get("requirements") or [])}}
 
-    # -- context hook on every model request ------------------------------------------------
+    def _eviction_record(self) -> dict | None:
+        if "evict" not in self.enable:
+            return None
+        record = {
+            "requests_rewritten": self._evict_requests,
+            "requests_evicted": [index + 1 for index in sorted(self._evicted)],
+        }
+        if self._wants_rules:
+            record["rules"] = {str(index + 1): rules for index, rules in sorted(self._rules.items())}
+            record["rules_calls"] = self._rules_log
+            record["kept_in_full"] = [index + 1 for index in sorted(self._rules_failed) if index not in self._rules]
+        if "block" in self.enable:
+            record["requests_with_block"] = self._block_requests
+        return record
+
     @property
     def _wants_rules(self) -> bool:
         return bool({"rules", "block"} & self.enable)
 
     def _transform(self, req: dict, ctx: dict) -> dict | None:
-        """Base mode leaves requests unchanged; components that rewrite the working context attach
-        here. `evict`: earlier requests of the run are replaced by a pointer to their stored text.
-        `rules`: the pointer keeps the sentences of the request that stay in force. `block`: those
-        sentences and the list of earlier requests go into one block in every model request, so
-        they do not depend on Codex still sending the evicted message."""
+        """Archive completed requests before replacing them in the model input."""
         if "evict" not in self.enable or not self.state_dir:
             return None
-        from . import evict
         files = self.state_dir / "requests_text" if self.mode == "passthrough" else None
-        found, current = evict.locate(req, self.prompts)
+        located = evict.locate(req, self.prompts)
+        messages, current = located
+        use_block = "block" in self.enable
         with self._evict_lock:
-            if "block" in self.enable:
+            if use_block:
                 if not isinstance(req.get("input"), list):
                     return None
-                # Codex may have dropped every earlier request from its history; the turn is still known
-                current = self._current = max(self._current, current or 0)
-                old = list(range(current))
+                # Compaction can drop earlier prompts, so keep the latest turn seen by the proxy.
+                self._current = max(self._current, current or 0)
+                completed = range(self._current)
             else:
-                old = sorted({k for _, k in found if k < current}) if found else []
-            if not old:
+                completed = sorted({index for _, index in messages if index < current}) if current is not None else []
+            if not completed:
                 return None
-            fresh = [k for k in old if k not in self._evicted]
-            if fresh:                 # store the text before the first request that no longer carries it
-                from compass.store.store import Store
-                if self._wants_rules:
-                    for k in fresh:
-                        self._extract_rules(k)
-                done = [k for k in fresh if not self._wants_rules or k in self._rules]
-                if done and files:
-                    files.mkdir(parents=True, exist_ok=True)
-                    for k in done:
-                        (files / f"r{k + 1}.md").write_text(self.prompts[k])
-                    self._evicted.update(done)
-                elif done:
-                    store = Store(self.state_dir)
-                    for k in done:
-                        store.put_request(k + 1, self.prompts[k], self._rules.get(k))
-                    store.db.close()
-                    self._evicted.update(done)
-            keep = {k for k in old if k not in self._evicted}
-            if "block" in self.enable:
-                new_req, _ = evict.evict(req, self.prompts, None, keep, short=True, files=files)
-                text = evict.block(self.prompts, current, self._rules, keep, files=files, defines=self._defines)
+
+            self._archive_requests([index for index in completed if index not in self._evicted], files)
+            keep = set(completed) - self._evicted
+            new_req, _ = evict.evict(req, self.prompts, self._rules, keep, short=use_block, files=files, located=located)
+            if use_block:
+                text = evict.block(self.prompts, self._current, self._rules, keep, files=files, defines=self._defines)
                 if text:
                     new_req = evict.insert_block(new_req or req, text)
                     self._block_requests += 1
-            else:
-                new_req, _ = evict.evict(req, self.prompts, self._rules, keep)
             if new_req is not None:
                 self._evict_requests += 1
         return new_req
 
+    def _archive_requests(self, indices: list[int], files: Path | None) -> None:
+        if self._wants_rules:
+            for index in indices:
+                self._extract_rules(index)
+            indices = [index for index in indices if index in self._rules]
+        if not indices:
+            return
+
+        if files is not None:
+            files.mkdir(parents=True, exist_ok=True)
+            for index in indices:
+                (files / evict.request_filename(index)).write_text(self.prompts[index])
+        else:
+            from compass.store.store import Store
+            store = Store(self.state_dir)
+            try:
+                for index in indices:
+                    store.put_request(index + 1, self.prompts[index], self._rules.get(index))
+            finally:
+                store.db.close()
+        self._evicted.update(indices)
+
     def _extract_rules(self, k: int) -> None:
-        """Standing rules of request k, once. A request whose call failed stays in the window in full."""
-        from . import standing
+        """Retry once on a later model request. The archive waits for a successful result."""
         if k in self._rules or self._rules_failed.get(k, 0) >= standing.ATTEMPTS:
             return
         entry: dict = {"request": k + 1, "t": time.time()}

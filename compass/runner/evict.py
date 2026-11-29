@@ -1,55 +1,29 @@
-"""Request eviction (`--enable evict`): the requests of turns that have ended leave the window.
+"""Replace earlier user requests with references to their archived text.
 
-Why (EvoCode data9 and data13, 48K, 2026-11-16): a session gets one request per turn, each a
-2-4K-token specification. Codex keeps user messages verbatim through compaction (up to about 20K
-tokens of them), so after five turns the context right after a compaction was 32K of the 48K at
-which the next compaction starts: 15.6K of it the five earlier requests, 1K the summary of the
-work. The agent then compacted every ~9 requests and re-read the same files after each one
-(295 and 358 compactions; turn 6 did not finish in 150 minutes).
-
-What it does: on every model request, each user message that is a known request of this run,
-other than the most recent one present, is replaced by one line with its title and the address
-of its full text in the store ($.requests.r<N>, read with mcp__compass__ref). The most recent
-request stays in full. Nothing else in the request is touched. The replacement is a pure
-function of the message, so the request prefix stays stable for the provider's prompt cache.
-
-Runs with a single request are unchanged (nothing is ever older than the current request).
-
-Without more, the whole request leaves, including the rules in it that stay in force: on sec15
-and data13 that took the execution-environment note out of the window and the agent stopped
-working in the task container.
-
-`--enable evict,rules` (2026-11-17, first version): the pointer keeps those sentences
-(compass/runner/standing.py). That holds only while Codex still sends the message. Codex keeps
-about 20K tokens of user messages through a compaction, counted on its own copy of the history,
-which has the requests in full; on data13 it dropped request 1 in turn 6, the pointer and its
-rules went with it, and the agent left the container in turn 10.
-
-`--enable evict,block`: the rules do not ride on a message Codex may drop. Every model request
-gets one block right after Codex's own instructions: the rules of all earlier requests, then one
-line per earlier request with its title and address. The block is a function of the current
-turn only, so it is the same in every model request of a turn.
+The latest matching request stays in full. In block mode, resend the index and standing rules
+when Codex drops earlier messages during compaction. See bench/evocode/README.md for run details.
 """
 from __future__ import annotations
 
-PREFIX = 200   # Codex may shorten a kept user message at compaction; its beginning still identifies it
+PREFIX = 200  # Match truncated messages by a unique prefix.
 
 
 def message_text(item: dict) -> str | None:
     """The text of a user message item of a Responses-API request, else None."""
     if not isinstance(item, dict) or item.get("type") != "message" or item.get("role") != "user":
         return None
-    c = item.get("content")
-    if isinstance(c, str):
-        return c
-    if isinstance(c, list) and c and all(isinstance(p, dict) and p.get("type") == "input_text" for p in c):
-        return "".join(p.get("text") or "" for p in c)
+    content = item.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list) and content and all(
+        isinstance(part, dict) and part.get("type") == "input_text" for part in content
+    ):
+        return "".join(part.get("text") or "" for part in content)
     return None
 
 
 def which_prompt(text: str, prompts: list[str]) -> int | None:
-    """Index of the run's request this message is: equal to it, or (after Codex shortened it)
-    starting like exactly one of them."""
+    """Match the full prompt first, then fall back to a unique prefix."""
     for k, p in enumerate(prompts):
         if text == p:
             return k
@@ -61,8 +35,12 @@ def which_prompt(text: str, prompts: list[str]) -> int | None:
 
 
 def title_of(prompt: str, n: int = 120) -> str:
-    line = next((ln.strip().lstrip("#").strip() for ln in prompt.splitlines() if ln.strip().lstrip("#").strip()), "")
-    return line if len(line) <= n else line[: n - 1].rstrip() + "…"
+    title = ""
+    for line in prompt.splitlines():
+        title = line.strip().lstrip("#").strip()
+        if title:
+            break
+    return title if len(title) <= n else title[: n - 1].rstrip() + "…"
 
 
 def address(k: int) -> str:
@@ -82,16 +60,14 @@ def pointer(k: int, prompt: str, rules: list[str] | None = None) -> str:
     return text
 
 
-def file_of(files, k: int) -> str:
-    """Where request k+1 is kept when there is no store: one text file per request (`files` is the
-    directory). Used by the standalone variant (mode passthrough), which adds no tools."""
-    return f"{files}/r{k + 1}.md"
+def request_filename(index: int) -> str:
+    return f"r{index + 1}.md"
 
 
 def short_pointer(k: int, prompt: str, files=None) -> str:
     """The line that replaces request k+1 when the block (below) lists it."""
-    # the directory is named once, in the block; repeating it in every pointer would cost ~100 tokens each
-    where = f"is in the file r{k + 1}.md" if files else f"is stored at {address(k)}"
+    # The block contains the directory path.
+    where = f"is in the file {request_filename(k)}" if files else f"is stored at {address(k)}"
     return (f"[compass] Request {k + 1} of this conversation (\"{title_of(prompt)}\") is from an earlier turn that "
             f"has ended. Its text {where}; see the list of earlier requests above.")
 
@@ -100,31 +76,34 @@ def block(prompts: list[str], current: int, rules: dict[int, list[str]], keep=fr
           defines: dict[int, str] | None = None) -> str:
     """Standing rules and the index of the requests before `current`. Requests in `keep` are still
     in the window in full and are not listed."""
-    gone = [k for k in range(current) if k not in keep]
-    if not gone:
+    archived = [index for index in range(current) if index not in keep]
+    if not archived:
         return ""
 
-    def what(k):   # `--enable index`: the names the request introduces, so a title is not the only clue
-        return f". Defines: {defines[k]}" if defines and defines.get(k) else ""
-    L = []
-    quoted = [(k, r) for k in gone for r in rules.get(k) or []]
+    lines = []
+    quoted = [(index, rule) for index in archived for rule in rules.get(index) or []]
     if quoted:
-        L.append("[compass] The user's instructions from earlier requests of this conversation that still apply "
-                 "to the current request and to every later one (quoted from those requests):")
-        L += [f"- {r} (request {k + 1})" for k, r in quoted]
+        lines.append("[compass] The user's instructions from earlier requests of this conversation that still apply "
+                     "to the current request and to every later one (quoted from those requests):")
+        lines.extend(f"- {rule} (request {index + 1})" for index, rule in quoted)
+    header = "Earlier requests of this conversation. Their turns have ended and their full text was moved out of your context"
     if files:
-        L.append(("" if quoted else "[compass] ") + "Earlier requests of this conversation. Their turns have ended and "
-                 f"their full text was moved out of your context into files in {files} (on the machine this "
-                 "session runs on, outside the project). Read one with your own shell, for example "
-                 f"`cat {files}/r<N>.md`, only when the current request depends on its details:")
-        L += [f"- r{k + 1}.md: \"{title_of(prompts[k])}\" (~{max(1, len(prompts[k]) // 4)} tokens)" + what(k) for k in gone]
-        return "\n".join(L)
-    L.append(("" if quoted else "[compass] ") + "Earlier requests of this conversation. Their turns have ended and "
-             "their full text was moved out of your context into the store. Read one with "
-             "mcp__compass__ref({\"address\": \"$.requests.r<N>\", \"path\": \"text\"}) only when the current "
-             "request depends on its details:")
-    L += [f"- {address(k)}: \"{title_of(prompts[k])}\" (~{max(1, len(prompts[k]) // 4)} tokens)" + what(k) for k in gone]
-    return "\n".join(L)
+        header += (f" into files in {files} (on the machine this session runs on, outside the project). "
+                   "Read one with your own shell, for example "
+                   f"`cat {files}/r<N>.md`, only when the current request depends on its details:")
+    else:
+        header += (' into the store. Read one with mcp__compass__ref({"address": "$.requests.r<N>", "path": "text"}) '
+                   "only when the current request depends on its details:")
+    lines.append(header if quoted else f"[compass] {header}")
+    for index in archived:
+        prompt = prompts[index]
+        reference = request_filename(index) if files else address(index)
+        line = f'- {reference}: "{title_of(prompt)}" (~{max(1, len(prompt) // 4)} tokens)'
+        names = defines.get(index) if defines else None
+        if names:
+            line += f". Defines: {names}"
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def insert_block(req: dict, text: str) -> dict:
@@ -157,11 +136,16 @@ def locate(req: dict, prompts: list[str]) -> tuple[list[tuple[int, int]], int | 
 
 
 def evict(req: dict, prompts: list[str], rules: dict[int, list[str]] | None = None,
-          keep: frozenset[int] | set[int] = frozenset(), short: bool = False, files=None) -> tuple[dict | None, list[int]]:
-    """-> (the rewritten request or None when nothing changes, indices of the evicted requests).
-    `rules[k]`: standing rules to keep in request k's pointer. `keep`: requests left in full.
-    `short`: the block lists the requests, so the pointer is one short line."""
-    found, current = locate(req, prompts)
+          keep: frozenset[int] | set[int] = frozenset(), short: bool = False, files=None,
+          *, located: tuple[list[tuple[int, int]], int | None] | None = None) -> tuple[dict | None, list[int]]:
+    """Return the rewritten request (or None) and the indices it replaces.
+
+    Pass the result of locate() when the caller already inspected the request. Keep full text for
+    indices in `keep`, and use short references when the index block contains the details.
+    """
+    found, current = locate(req, prompts) if located is None else located
+    if current is None:
+        return None, []
     old = [(i, k) for i, k in found if k < current and k not in keep]
     if not old:
         return None, []
