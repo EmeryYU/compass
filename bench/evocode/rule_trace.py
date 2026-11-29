@@ -62,45 +62,6 @@ def prompts_of(cell):
     return [cmd[cmd.index("--prompt") + 1]] + [cmd[i + 1] for i, x in enumerate(cmd) if x == "--follow-up"]
 
 
-def bodies(cell, run):
-    """The request bodies (dicts with `input`) the cell saved, in order. Three layouts: production
-    Codex behind capture_proxy.py, the ADAPT prototype's archive, and COMPASS's request log."""
-    if (cell / "capture").is_dir():
-        for f in sorted((cell / "capture").glob("*.request.bin")):
-            raw = f.read_bytes()
-            if raw[:1] == b"{":
-                try:
-                    yield json.loads(raw)
-                except ValueError:
-                    pass
-    elif (run / "requests" / "bodies.tar.zst").exists():
-        p = subprocess.Popen(["zstd", "-dc", str(run / "requests" / "bodies.tar.zst")],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
-        with tarfile.open(fileobj=p.stdout, mode="r|") as tf:
-            for m in tf:
-                if not m.isfile():
-                    continue
-                try:
-                    d = json.load(tf.extractfile(m))
-                except ValueError:
-                    continue
-                q = d.get("request") if isinstance(d.get("request"), dict) else d
-                if isinstance(q, dict) and isinstance(q.get("body"), dict):
-                    q = q["body"]
-                yield q
-        p.wait()
-    elif (run / "requests" / "index.jsonl").exists():
-        for line in (run / "requests" / "index.jsonl").read_text().splitlines():
-            x = json.loads(line) if line.strip() else {}
-            f = run / "requests" / f"{x.get('n', 0):06d}.json.gz"
-            if x.get("internal") or not f.exists():      # COMPASS's own calls are not the agent's window
-                continue
-            with gzip.open(f, "rt") as g:
-                q = json.load(g).get("request")
-            if isinstance(q, dict):
-                yield q
-
-
 def _usage_from_sse(raw):
     """input_tokens of a streamed Responses reply (its response.completed event), else None."""
     i = raw.rfind(b'"response.completed"')
@@ -111,50 +72,69 @@ def _usage_from_sse(raw):
     return int(digits) if digits.isdigit() else None
 
 
-def requests_with_tokens(cell, run):
-    """Like bodies(), with the input tokens the provider reported: (body, input_tokens or None)."""
-    if (cell / "capture").is_dir():
-        for f in sorted((cell / "capture").glob("*.request.bin")):
-            raw = f.read_bytes()
+def _read_requests(cell, run, *, with_usage=False):
+    """Yield request bodies from the capture proxy, ADAPT archive, or COMPASS log."""
+    capture = cell / "capture"
+    request_dir = run / "requests"
+    archive = request_dir / "bodies.tar.zst"
+    index = request_dir / "index.jsonl"
+
+    if capture.is_dir():
+        for path in sorted(capture.glob("*.request.bin")):
+            raw = path.read_bytes()
             if raw[:1] != b"{":
                 continue
             try:
-                q = json.loads(raw)
+                body = json.loads(raw)
             except ValueError:
                 continue
-            resp = f.with_name(f.name.replace(".request.bin", ".response.bin"))
-            yield q, (_usage_from_sse(resp.read_bytes()) if resp.exists() else None)
-    elif (run / "requests" / "bodies.tar.zst").exists():
+            tokens = None
+            if with_usage:
+                response = path.with_name(path.name.replace(".request.bin", ".response.bin"))
+                if response.exists():
+                    tokens = _usage_from_sse(response.read_bytes())
+            yield body, tokens
+    elif archive.exists():
         usage = {}
-        for line in (run / "requests" / "index.jsonl").read_text().splitlines():
-            x = json.loads(line) if line.strip() else {}
-            if x.get("file"):
-                usage[x["file"]] = (x.get("usage") or {}).get("input_tokens")
-        p = subprocess.Popen(["zstd", "-dc", str(run / "requests" / "bodies.tar.zst")],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
-        with tarfile.open(fileobj=p.stdout, mode="r|") as tf:
-            for m in tf:
-                if not m.isfile():
-                    continue
-                try:
-                    d = json.load(tf.extractfile(m))
-                except ValueError:
-                    continue
-                q = d.get("request") if isinstance(d.get("request"), dict) else d
-                if isinstance(q, dict) and isinstance(q.get("body"), dict):
-                    q = q["body"]
-                yield q, usage.get(os.path.basename(m.name))
-        p.wait()
-    elif (run / "requests" / "index.jsonl").exists():
-        for line in (run / "requests" / "index.jsonl").read_text().splitlines():
-            x = json.loads(line) if line.strip() else {}
-            f = run / "requests" / f"{x.get('n', 0):06d}.json.gz"
-            if x.get("internal") or not f.exists():
+        if with_usage:
+            for line in index.read_text().splitlines():
+                entry = json.loads(line) if line.strip() else {}
+                if entry.get("file"):
+                    usage[entry["file"]] = (entry.get("usage") or {}).get("input_tokens")
+        with subprocess.Popen(["zstd", "-dc", str(archive)], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE) as process:
+            with tarfile.open(fileobj=process.stdout, mode="r|") as tar:
+                for member in tar:
+                    if not member.isfile():
+                        continue
+                    try:
+                        entry = json.load(tar.extractfile(member))
+                    except ValueError:
+                        continue
+                    body = entry.get("request") if isinstance(entry.get("request"), dict) else entry
+                    if isinstance(body, dict) and isinstance(body.get("body"), dict):
+                        body = body["body"]
+                    yield body, usage.get(os.path.basename(member.name))
+    elif index.exists():
+        for line in index.read_text().splitlines():
+            entry = json.loads(line) if line.strip() else {}
+            path = request_dir / f"{entry.get('n', 0):06d}.json.gz"
+            if entry.get("internal") or not path.exists():
                 continue
-            with gzip.open(f, "rt") as g:
-                q = json.load(g).get("request")
-            if isinstance(q, dict):
-                yield q, (x.get("usage") or {}).get("input_tokens")
+            with gzip.open(path, "rt") as saved:
+                body = json.load(saved).get("request")
+            if isinstance(body, dict):
+                tokens = (entry.get("usage") or {}).get("input_tokens") if with_usage else None
+                yield body, tokens
+
+
+def bodies(cell, run):
+    for body, _ in _read_requests(cell, run):
+        yield body
+
+
+def requests_with_tokens(cell, run):
+    yield from _read_requests(cell, run, with_usage=True)
 
 
 def floors(cell, drop=0.7):

@@ -34,8 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CACHE = Path(os.environ.get("EVOSCREEN_CACHE", Path.home() / ".cache/evocode-screen"))
 DATA = CACHE / "dataset"
-# Run data lives outside ~/Desktop: iCloud syncs Desktop and was seen dropping lines appended
-# to a log there mid-run. Only small result files are written next to the scripts.
+# Keep live logs outside iCloud-synced folders.
 RUNS = Path(os.environ.get("EVOSCREEN_RUNS", Path.home() / "evocode-screen-runs"))
 OURS_ROOT = RUNS / "ours-166c433f-darwin-arm64"  # beside codex_isolated.sh, which looks for it there
 CFG = json.loads((HERE / "tasks.json").read_text())
@@ -74,12 +73,8 @@ ARMS = {
     "CN-48": ("codex-shipped", 48000),
 }
 PERSIST_ARMS = {"CS-full", "CS-48", "RMS-48"}
-# Production Codex with the execution-environment note (NOTE below) at the end of every round's
-# request, not only the first. Control for "standing rules are lost": the simplest fix a harness
-# could make when it knows which rule matters. It does nothing about stale requests filling the window.
+# CN-48 repeats the execution-environment note on every round.
 NOTE_ARMS = {"CN-48"}
-# Time limit of a run, per round. 600 was never reached by the Codex or prototype arms (longest:
-# 112 of 130 minutes). COMPASS runs longer, so its runs set this higher; launch.json records it.
 WALL_S_PER_ROUND = int(os.environ.get("EVOSCREEN_WALL_S_PER_ROUND", 600))
 PERSIST = ("\n\nDo not end your turn until every feature and fix this request asks for is implemented "
            "in /app and you have built and tested it.")
@@ -649,23 +644,29 @@ def cmd_screen(a):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("list")
-    p = sub.add_parser("oracle"); p.add_argument("tasks", nargs="+")
-    for name in ("run", "grade"):
-        p = sub.add_parser(name)
-        p.add_argument("task"); p.add_argument("arm"); p.add_argument("--rep", type=int, default=1)
-        if name == "run":
-            p.add_argument("--force", action="store_true", help="run without a passing oracle check")
-            p.add_argument("--dry-run", action="store_true"); p.add_argument("--no-grade", action="store_true")
-        else:
-            p.add_argument("--keep-images", action="store_true")
-    p = sub.add_parser("screen"); p.add_argument("tasks", nargs="*")
-    p.add_argument("--rep", type=int, default=1); p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--arms", nargs="+", help=f"arms to run instead of {CFG['screen_arms']}")
-    p = sub.add_parser("clean"); p.add_argument("task")
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="cmd", required=True)
+    commands.add_parser("list")
+    commands.add_parser("oracle").add_argument("tasks", nargs="+")
+
+    run_parser = commands.add_parser("run")
+    grade_parser = commands.add_parser("grade")
+    for cell_parser in (run_parser, grade_parser):
+        cell_parser.add_argument("task")
+        cell_parser.add_argument("arm")
+        cell_parser.add_argument("--rep", type=int, default=1)
+    run_parser.add_argument("--force", action="store_true", help="run without a passing oracle check")
+    run_parser.add_argument("--dry-run", action="store_true")
+    run_parser.add_argument("--no-grade", action="store_true")
+    grade_parser.add_argument("--keep-images", action="store_true")
+
+    screen_parser = commands.add_parser("screen")
+    screen_parser.add_argument("tasks", nargs="*")
+    screen_parser.add_argument("--rep", type=int, default=1)
+    screen_parser.add_argument("--dry-run", action="store_true")
+    screen_parser.add_argument("--arms", nargs="+", help=f"arms to run instead of {CFG['screen_arms']}")
+    commands.add_parser("clean").add_argument("task")
+    a = parser.parse_args()
     if a.cmd == "list":
         cmd_list(a)
     elif a.cmd == "oracle":

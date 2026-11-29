@@ -1,33 +1,97 @@
 #!/usr/bin/env python3
-# Preserves CODEX_CODE_MODE_STORE_LOAD for the bundled patched executable.
-import os,sys,pathlib,json
-root=pathlib.Path(__file__).resolve().parent
-# The prototype sits beside this wrapper (screen.py: OURS_ROOT), not in /private/tmp, which macOS clears.
-OURS=str(root/'ours-166c433f-darwin-arm64')
-if sys.argv[1:]==['--version']:
- os.execv(OURS+'/codex/bin/codex',['codex','--version'])
-home=pathlib.Path(os.environ['CODEX_HOME'])
-if not home.resolve().is_relative_to(root):raise RuntimeError('Expected a private experiment CODEX_HOME')
-tmp=home.parent.parent/'workspace'/'.tmp';tmp.mkdir(parents=True,exist_ok=True)
-os.environ['TMPDIR']=str(tmp)
-os.environ['TMPPREFIX']=str(tmp/'zsh')
-p=home/'config.toml';s=p.read_text() if p.exists() else ''
-s=s.split('# INTEGRATION READ BOUNDARY')[0]
-s='\n'.join(line for line in s.splitlines() if not line.startswith(('sandbox_mode =','default_permissions =','model_provider = "capture"','approval_policy =')))
-s='approval_policy = "on-request"\ndefault_permissions = "integration"\n'+s+'\n# INTEGRATION READ BOUNDARY\n[permissions.integration]\nextends = ":workspace"\n[permissions.integration.filesystem]\n":root" = "deny"\n":minimal" = "read"\n":slash_tmp" = "deny"\n"'+OURS+'" = "read"\n"/Library/Frameworks/Python.framework" = "read"\n[permissions.integration.network]\nenabled = false\n'
-if os.environ.get('BASELINE_CAPTURE_URL'):
- if 'model_provider = "context-hook"' in s:raise RuntimeError('Do not replace the prototype context hook')
- s='model_provider = "capture"\n'+s
- s+='\n[model_providers.capture]\nname = "OpenAI recording gateway"\nbase_url = "'+os.environ['BASELINE_CAPTURE_URL']+'"\nwire_api = "responses"\nrequires_openai_auth = true\nsupports_websockets = false\n'
-s+='\n[permissions.integration.filesystem."'+str(home.parent.parent/'trace')+'"]\n"." = "read"\n'
-p.write_text(s)
-a=sys.argv[1:];out=[];i=0
-with (home.parent/'wrapper_invocations.jsonl').open('a') as log:log.write(json.dumps(a)+'\n')
-while i<len(a):
- if a[i] in ('--sandbox','-s'):i+=2;continue
- if a[i] in ('--config','-c') and i+1<len(a) and a[i+1].startswith('approval_policy='):
-  out.extend([a[i],'approval_policy="on-request"']);i+=2;continue
- if a[i] in ('--ask-for-approval','-a'):
-  out.extend([a[i],'on-request']);i+=2;continue
- out.append(a[i]);i+=1
-os.execv(OURS+'/codex/bin/codex',['codex',*out])
+"""Run the bundled Codex with the EvoCode workspace permissions."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+PROTOTYPE = ROOT / "ours-166c433f-darwin-arm64"
+CODEX = PROTOTYPE / "codex" / "bin" / "codex"
+READ_BOUNDARY = "# INTEGRATION READ BOUNDARY"
+REPLACED_SETTINGS = ("sandbox_mode =", "default_permissions =", 'model_provider = "capture"', "approval_policy =")
+
+
+def configure(home: Path) -> None:
+    config = home / "config.toml"
+    original = config.read_text() if config.exists() else ""
+    original, _, _ = original.partition(READ_BOUNDARY)
+    settings = "\n".join(line for line in original.splitlines() if not line.startswith(REPLACED_SETTINGS))
+    settings = f'''approval_policy = "on-request"
+default_permissions = "integration"
+{settings}
+{READ_BOUNDARY}
+[permissions.integration]
+extends = ":workspace"
+[permissions.integration.filesystem]
+":root" = "deny"
+":minimal" = "read"
+":slash_tmp" = "deny"
+"{PROTOTYPE}" = "read"
+"/Library/Frameworks/Python.framework" = "read"
+[permissions.integration.network]
+enabled = false
+'''
+    capture_url = os.environ.get("BASELINE_CAPTURE_URL")
+    if capture_url:
+        if 'model_provider = "context-hook"' in settings:
+            raise RuntimeError("Do not replace the prototype context hook")
+        settings = 'model_provider = "capture"\n' + settings
+        settings += f'''
+[model_providers.capture]
+name = "OpenAI recording gateway"
+base_url = "{capture_url}"
+wire_api = "responses"
+requires_openai_auth = true
+supports_websockets = false
+'''
+    trace = home.parent.parent / "trace"
+    settings += f'''
+[permissions.integration.filesystem."{trace}"]
+"." = "read"
+'''
+    config.write_text(settings)
+
+
+def codex_args(args: list[str]) -> list[str]:
+    forwarded = []
+    index = 0
+    while index < len(args):
+        option = args[index]
+        if option in ("--sandbox", "-s"):
+            index += 2
+        elif option in ("--ask-for-approval", "-a"):
+            forwarded.extend([option, "on-request"])
+            index += 2
+        elif (option in ("--config", "-c") and index + 1 < len(args)
+              and args[index + 1].startswith("approval_policy=")):
+            forwarded.extend([option, 'approval_policy="on-request"'])
+            index += 2
+        else:
+            forwarded.append(option)
+            index += 1
+    return forwarded
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if args == ["--version"]:
+        os.execv(CODEX, ["codex", "--version"])
+
+    home = Path(os.environ["CODEX_HOME"])
+    if not home.resolve().is_relative_to(ROOT):
+        raise RuntimeError("Expected a private experiment CODEX_HOME")
+    scratch = home.parent.parent / "workspace" / ".tmp"
+    scratch.mkdir(parents=True, exist_ok=True)
+    os.environ["TMPDIR"] = str(scratch)
+    os.environ["TMPPREFIX"] = str(scratch / "zsh")
+
+    configure(home)
+    with (home.parent / "wrapper_invocations.jsonl").open("a") as log:
+        log.write(json.dumps(args) + "\n")
+    os.execv(CODEX, ["codex", *codex_args(args)])
+
+
+if __name__ == "__main__":
+    main()
