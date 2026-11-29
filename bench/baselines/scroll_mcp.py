@@ -1,58 +1,19 @@
-"""Scroll's CodeAct tools as one stdio MCP server for Codex 0.159 (the `scroll` server of codex+scroll).
+"""Serve Scroll's CodeAct tools to Codex over MCP.
 
-Scroll (Lin et al. 2026) in its default CodeAct "repl-only" routing gives the model exactly two tools,
-`repl_exec` and `recall_history_python`; every other tool is reached from inside a cell as
-`paw.tools.<path>(...)`. This server reproduces that on Codex. It runs the release's own code
-(third_party/scroll_repo @ 3db60c5, imported unmodified through scroll_shim):
+Codex sees `repl_exec` and `recall_history_python`. Task tools and `recall_history`
+are available inside the kernel through `paw.tools`. Keep `recall_history_python`
+at the top level because a nested call would wait on the kernel running its cell.
 
-- `repl_exec` is the release closure `repl/tool_def.make_repl_exec_tool(governor)`: display
-  validation, the kernel manager calls, `reset=True`, `render_observation` and `_budget_note`.
-- The kernel is the release's `python -m qwenpaw.repl.exec_server`, driven by the release
-  `repl/kernel_manager.KernelManager` (init, exec, nested tool_call/tool_result, exec_result, the
-  120 s budget, soft interrupt + 5 s grace, detached background cell and `kernel_busy`, snapshot
-  restore on every (re)start, idle reap). Only its launcher is replaced (`PortKernelManager`), see
-  "Sandbox" below.
-- Nested calls go through the release `repl/governance_bridge.GovernanceBridge` (spec building with
-  `sanitize_name`, `mcp.<server>.<tool>` paths, EXCLUDED_TOOLS, the collision error,
-  `_convert_content`, the `kind|detail` error envelope) over `ForwardingToolkit`, a stand-in for the
-  AgentScope Toolkit QwenPaw forwards in repl-only routing (runtime/builder.py:514-525). It holds:
-  * each task MCP tool as the release `drivers/adapters/agentscope_tool.DriverCapabilityTool` built
-    by the release `drivers/handlers/mcp._mcp_tool_to_capability` (toolkit name
-    `<server>__<tool>`), whose results pass through the release `_tool_chunk_from_driver_result`
-    (text blocks, base64 media, structuredContent appended as one more text block). This server is
-    the MCP client of every task server (initialize, notifications/initialized, tools/list,
-    tools/call), as Codex would have been;
-  * `recall_history`, the release `agents/context/scroll/recall_tool.make_recall_history` (50,000 B
-    pages, a RecallLoopGuard that starts a new turn at every `repl_exec` call).
-  QwenPaw's forwarding toolkit also holds its builtin tools and `recall_history_python`; neither is
-  forwarded (Codex runs no QwenPaw builtins, and `recall_history_python` called from a cell would
-  block on the kernel lock its own cell holds until that cell times out).
-- `recall_history_python` is the release closure `agents/context/scroll/repl.make_recall_history_python`
-  on its kernel path: the cell runs in the same kernel, `paw.tools` is blocked by the release
-  `_BlockedBridge`, 300 s budget, `_format_kernel_observation`, `truncate_text_output`.
-- Turn semantics (the ADAPT paper's adaptation): every model round is a finished turn. Both recall
-  tools use `scroll_memoryspace.RoundMemorySpace`; the two release closures are pointed at it by
-  replacing one closure cell each (`_open_ms` in recall_tool.py:811-821, and in the recall cell
-  preamble of repl.py:151-171 the one import line, the rest of the preamble text unchanged).
+`scroll_shim` imports the pinned Scroll release (3db60c5). `PortKernelManager`
+changes how the release kernel is launched, and `RoundMemorySpace` makes each
+model round a finished turn for both recall tools. See BASELINES_REPORT.md for
+routing details and differences from the upstream runner.
 
-Sandbox. The release has no unsandboxed kernel; its Seatbelt mode runs the kernel under
-`sandbox-exec` with a strict deny-default profile tied to a QwenPaw install. Here the kernel runs
-under `sandbox-exec -p PROFILE` with a simpler profile: everything is allowed except file writes,
-which are allowed only under the workspace, state_dir, history.db's directory (SQLite must be able
-to create the WAL -shm file to read the database), /private/tmp, /private/var/folders and /dev
-(`seatbelt_profile`). The kernel's environment is the release's own (`_repl_sandbox_config`: PATH
-empty, TMPDIR under the workspace, QWENPAW_REPL_WORKSPACE, ...) plus PYTHONPATH = shim root +
-project root. Without sandbox-exec the server exits with an error.
-
-Launch (Codex config): command = the baselines venv python,
-args = ["-m", "bench.baselines.scroll_mcp", "--config", <json>], PYTHONPATH = project root. The JSON:
-{"servers": {name: {command, args, env?, cwd?, startup_timeout_sec?, tool_timeout_sec?}},
- "workspace": dir, "state_dir": dir, "history_db": path, "session_id": str, "agent_id": str|null}.
-`initialize` is answered after every task server is up and the sandbox preflight passed, so give
-this server a startup_timeout_sec at least the slowest task server's. Each nested call is logged to
-<state_dir>/nested_calls.jsonl; this server's log is <state_dir>/scroll_mcp.log, task servers'
-stderr <state_dir>/mcp_servers/<name>.stderr.log. The kernel writes, as in the release,
-<workspace>/.qwenpaw-repl/ (snapshots, tmp, telemetry) and <workspace>/out/ (spills, media).
+The kernel requires macOS `sandbox-exec`. The history database directory must
+be writable so SQLite can open its WAL sidecar files. The server answers
+`initialize` after the task servers and the sandbox preflight are ready, so
+allow for both in the startup timeout. See `PortConfig.load` for the `--config`
+fields. Run diagnostics are written under `state_dir`.
 """
 from __future__ import annotations
 

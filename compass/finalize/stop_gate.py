@@ -1,42 +1,21 @@
-"""C4: the stop gate, consulted by the Codex Stop hook each time the agent tries to end its turn.
+"""Decide whether the Codex Stop hook should ask the agent to continue.
 
-Four checks, each with a cap so the gate can never loop:
-  1. never withhold (at most 2 blocks): the final message is empty, asks the user to decide or
-     confirm, or says the deliverable was not produced. This is a non-interactive run, so the
-     agent is asked to finish with its best answer and state what is missing. When the task does
-     not allow answering "nothing qualifies" (design.json `abstention_allowed`, false by default),
-     an answer slot -- <FINAL_ANSWER>...</FINAL_ANSWER> -- holding only "unavailable", "cannot be
-     determined" and the like also counts as withheld (v4; OfficeQA dev showed it).
-  2. settle the epistemic state (C1; at most 1 block, only while < `settle_until` of the time is
-     used): required cells are still UNEXPLORED or SEARCHED. The agent is asked to find them or
-     record what it knows (ABSENT with the scope searched, CONFLICTING with candidates); an
-     ABSENT item is a valid final answer ("not available"), never a reason to withhold.
-  3. commit before abstaining (v4; at most 1 block, only while < `settle_until` of the time is
-     used): when the task allows answering that nothing qualifies and the final answer does so,
-     the agent is asked to check that a search was aimed at each stated condition and that the
-     strongest candidates were checked against all of them. This is C4's rule for benchmarks that
-     reward abstention (plan §3.6): abstain only when the searched scope covers the constraints.
-     CompLit dev showed abstentions after three searches.
-  4. verify before committing (v4.1; at most 1 block, same window): when the task allows answering
-     that nothing qualifies and the final answer names one, the agent is asked to check it against
-     each stated condition from its text. The other half of C4's rule: commit only when every
-     constraint holds. complit_dev2 showed v4 naming near-miss papers on unmet items.
+A non-interactive run can block twice if the agent withholds the answer. Before
+`settle_until`, the gate can also ask the agent to settle required cells. When
+the task permits abstention, it can ask the agent to check the search coverage
+or verify the named candidate against the requirements. Each of these checks
+can block once. A scoped ABSENT result settles a required cell.
 
-COMPASS's own check, deliberately separate from the evaluation harness's detector
-(bench/core/outcomes.py), which is never imported by the method. Both look for the same
-behavior, so the overlap is disclosed with the results, and withheld-rate claims are hand-checked.
+The gate runs independently of the benchmark detector in `bench/core/outcomes.py`.
+See PHASE3_REPORT.md for the LOCA dev checks and COMPLIT_SETUP.md for the
+abstention and candidate verification cases.
 """
 from __future__ import annotations
 
 import re
 
-# Conservative on purpose: blocking a correct final answer is harmful (the gate then tells the
-# agent to carry out "remaining steps"). Correct conditional outcomes such as "No email was sent
-# because the receipt is paid" or "I didn't send an email because nothing is outstanding" must
-# pass. Round 2 of the P3 dev check (LOCA 16K/128K only) showed the first version caught 9 of 19
-# hand-labeled give-ups; the forms it missed are added below ("I still can't complete", "couldn't
-# implement", "but can't determine", "Once ... I can", "Replace those files", "should I", "to run
-# this safely", "I haven't created/sent ...") with 0 blocks on the 67 passing dev runs.
+# Keep the patterns narrow enough to allow valid conditional outcomes.
+# PHASE3_REPORT.md records the dev examples and counts used to tune them.
 ASKS_USER = re.compile(
     r"\b(?:would you like(?: me)? to|do you want(?: me)? to|shall I|should I|"
     r"let me know (?:if|whether|how|which)|please (?:confirm|advise|provide|let me know|clarify)|"

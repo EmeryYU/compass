@@ -93,7 +93,7 @@ On DataSpace, v4.1 against `codex` is a secondary test (sign test, p = 0.049).
 | `figures/` | The paper's figures (PDF and PNG), the cost table and draft captions; see [figures/README.md](figures/README.md). |
 | `configs/experiments/` | One TOML file per experiment, including every dev round and test run in the reports. |
 | `model_info/` | Model info for `gpt-6-luna`, the same file stock `ours` uses. |
-| `tests/` | Unit tests. They need no network. |
+| `tests/` | Core tests and benchmark integration tests. |
 | `vendor/install_codex.sh` | Installs the official Codex 0.159.0. |
 
 These are not in git:
@@ -191,7 +191,19 @@ python3 -m bench.analysis.paired_report results/officeqa_test --planned compass:
 Each report gives the exact command for its tables. `python3 -m bench.analysis.figures` remakes
 everything in `figures/`.
 
-**Tests:**
+## Tests
+
+Run the request-management tests from the repository root with Python 3.12. They use a mock
+model and local fixtures.
+
+```bash
+python3 -m unittest discover -s tests -p 'test_evict.py'
+```
+
+The full suite uses files under `third_party/`. Follow the [baseline setup](BASELINES_REPORT.md#setup)
+for the CLM and Scroll releases and their Python environment. The [CompLit setup](COMPLIT_SETUP.md#1-sources-and-versions)
+lists the pinned dataset, upstream source, and separate Python environment. Some CompLit tests start
+a local HTTP server on `127.0.0.1`.
 
 ```bash
 python3 -m unittest discover -s tests

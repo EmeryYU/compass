@@ -7,22 +7,32 @@ can treat the two runners the same way.
 
 ## One-time setup
 
+Run these commands from the repository root.
+
 ```sh
-vendor/install_codex.sh                     # official binary → vendor/codex-0.159.0/aarch64-apple-darwin
-codex login                                  # ChatGPT plan; codexrun uses ~/.codex/auth.json
-ours fetch-model gpt-6-luna --out model_info/gpt-6-luna.json   # codexrun's default model info
+sh vendor/install_codex.sh
+vendor/codex-0.159.0/aarch64-apple-darwin/bin/codex login
 ```
 
-`install_codex.sh` fetches the arm64 platform package directly, because an x64 Node (under
-Rosetta) would make `npm install` pick the x86_64 build. It also fetches Codex 0.159's bundled
-model list into `vendor/codex-0.159.0/models.json`; this is an alternative to `--model-info`,
-not the default.
+The installer fetches the arm64 package directly so Rosetta's x64 Node cannot pick the x86_64
+build. The runner reads the login from `~/.codex/auth.json`.
 
-**Model info.** By default `codexrun` uses `model_info/<model>.json` (backend-served, from
-`ours fetch-model`) and pins it exactly as `ours` does (`config.pin_model_info`). Stock ADAPT,
-run without `--model-info-dir`, uses the same backend-served entry, so the catalogs match.
-`run.json` records `model_catalog_sha256` (canonical JSON) so drift between ADAPT's run-time
-entry and the frozen file is detectable. `--model-info FILE` overrides the default.
+### Model info
+
+The example below uses the checked-in `model_info/gpt-6-luna.json`. `codexrun` applies the same
+pinning as `ours` (`config.pin_model_info`) and records `model_catalog_sha256` in `run.json`.
+Stock ADAPT fetches its entry at run time when launched without `--model-info-dir`. Compare the
+recorded hashes to check that both runs used the same catalog.
+
+To refresh the entry or use a different model, fetch its metadata with `ours` into a separate file,
+then pass that file to `codexrun` with `--model-info FILE`.
+
+```sh
+ours fetch-model gpt-6-luna --out luna-model.json
+```
+
+The installer also saves Codex 0.159's bundled catalog at `vendor/codex-0.159.0/models.json`.
+Use that file with `--model-info` to select a model from the bundled catalog.
 
 ## Run a task
 
