@@ -7,12 +7,11 @@ Each figure is a PDF with embedded fonts, for the paper, and a PNG at 300 dpi, f
 
 - **Colors:** blue is COMPASS (v4.1), orange is Codex given about COMPASS's token budget, and gray is
   every other method.
-- **DataSpace:** COMPASS's runs there are `compass-noviews`, which behaves exactly as v4.1
-  (DATASPACE_SETUP.md §8).
+- **DataSpace:** COMPASS's runs there are `compass-noviews`, which behaves exactly as v4.1.
 - **Codex w/o code-only** is `codex-nocode`, Codex with its code-only mode turned off. CLM and Scroll
-  run on this mode. It is a later, pre-registered control (BASELINES_REPORT.md).
+  run on this mode. It is a later, pre-registered control.
 
-The caption drafts below give the numbers behind each figure. The tests are those of the reports.
+The caption drafts below give the numbers behind each figure.
 
 ## fig_main: accuracy on the four test splits
 
@@ -23,8 +22,7 @@ DataSpace's 90 items are 45 tasks × 2 runs. Its intervals treat the two runs of
 independent, so they are too narrow. COMPASS has the highest accuracy on every benchmark. In the
 planned tests (exact McNemar, Holm over two), it beats `codex+anytime` on LOCA (p = 0.014), OfficeQA
 Pro (p = 0.005) and CompLit (p = 0.018), and `codex` on LOCA (p = 0.004). On DataSpace, a secondary
-sign test against `codex` gives p = 0.049. Codex w/o code-only is outside those tests; its own
-planned comparisons are in BASELINES_REPORT.md.
+sign test against `codex` gives p = 0.049. Codex w/o code-only is outside those tests.
 
 ## fig_cost: accuracy against tokens, and Codex at equal budget
 
@@ -61,7 +59,7 @@ day on the same items.
 - **LOCA:** E2e, 130 environments, with a 95% cluster bootstrap over task class × scale.
 - **OfficeQA Pro:** E4, 110 questions, with a paired bootstrap. The same-day full run solved 38 (41
   in the main test run).
-- **CompLit:** E4, 120 items, with a paired bootstrap (COMPLIT_SETUP.md §10). The same-day full
+- **CompLit:** E4, 120 items, with a paired bootstrap. The same-day full
   run solved 76 (75 in the main test run).
 - **"Design call off"** removes the requirements and coverage tables, and with them the stop gate's
   checks against those tables. **"Base layer only"** removes both the design call and the stop gate.

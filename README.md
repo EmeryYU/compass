@@ -43,17 +43,16 @@ cap, and a 60-minute limit.
 
 | Benchmark | COMPASS | Codex | Codex + anytime | ADAPT | Codex + CLM | Codex + Scroll |
 |---|---:|---:|---:|---:|---:|---:|
-| [LOCA-Bench](E2_REPORT.md) | **87/130** | 68/130 | 72/130 | 71/130 | 44/130 | 62/130 |
-| [OfficeQA Pro](OFFICEQA_SETUP.md) | **41/110** | 32/110 | 26/110 | 34/110 | 35/110 | 16/110 |
-| [CompLit](COMPLIT_SETUP.md) | **75/120** | 62/120 | 59/120 | 64/120 | 56/120 | 63/120 |
-| [DataSpace](DATASPACE_SETUP.md) | **33/90** | 24/90 | 29/90 | 27/90 | 29/90 | 25/90 |
+| LOCA-Bench | **87/130** | 68/130 | 72/130 | 71/130 | 44/130 | 62/130 |
+| OfficeQA Pro | **41/110** | 32/110 | 26/110 | 34/110 | 35/110 | 16/110 |
+| CompLit | **75/120** | 62/120 | 59/120 | 64/120 | 56/120 | 63/120 |
+| DataSpace | **33/90** | 24/90 | 29/90 | 27/90 | 29/90 | 25/90 |
 
 DataSpace has 45 tasks with two runs each. The preregistered comparison with Codex + anytime
 favored COMPASS on LOCA, OfficeQA Pro, and CompLit. With Codex given a similar input-token
 budget, the difference was significant only on CompLit. In the separate CompLit ablation,
 full COMPASS solved 76/120, compared with 62 without the stop gate and 56 without the design
-call. The [attribution report](ATTRIBUTION_REPORT.md), [baseline report](BASELINES_REPORT.md),
-and [figures](figures/README.md) cover the ablations, comparisons, and costs.
+call. The [figures](figures/README.md) cover the ablations, comparisons, and costs.
 
 ## Run it
 
@@ -73,8 +72,7 @@ python3 -m compass run --model gpt-6-luna --context-window 48000 \
 
 Use `--follow-up TEXT` for each additional request. The [Codex baseline guide](bench/codexrun/README.md)
 covers `python3 -m bench.codexrun run` and model setup. See the [EvoCode guide](bench/evocode/README.md)
-for the multi-turn harness, [the ADAPT setup](OURS_README.md) for `ours`, and the benchmark
-reports above for datasets and experiment commands.
+for the multi-turn harness.
 
 ## Tests
 
@@ -84,9 +82,7 @@ The request-management tests use a mock model and local fixtures.
 python3 -m unittest discover -s tests -p 'test_evict.py'
 ```
 
-The full suite uses `third_party/`. Follow the [baseline setup](BASELINES_REPORT.md#setup) for
-CLM and Scroll and the [CompLit setup](COMPLIT_SETUP.md#1-sources-and-versions) for its dataset,
-upstream source, and Python environment. Some CompLit tests start a local HTTP server on `127.0.0.1`.
+The full suite uses `third_party/`. Some CompLit tests start a local HTTP server on `127.0.0.1`.
 
 ```sh
 python3 -m unittest discover -s tests
@@ -101,5 +97,4 @@ python3 -m unittest discover -s tests
 | [`configs/experiments/`](configs/experiments/) | Benchmark and ablation settings |
 | [`figures/`](figures/) | Poster, plots, and cost tables |
 
-The [original plan](COMPASS_PLAN.md) records the design and decisions from each phase. Keep
-local run folders, datasets, and Codex credentials out of Git.
+Keep local run folders, datasets, and Codex credentials out of Git.
